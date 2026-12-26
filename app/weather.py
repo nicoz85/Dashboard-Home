@@ -80,6 +80,8 @@ def parse_open_meteo(payload: dict, timezone: str = "Europe/Rome") -> dict:
         "feels_like": current.get("apparent_temperature"),
         "humidity": current.get("relative_humidity_2m"),
         "wind_kmh": current.get("wind_speed_10m"),
+        "gusts_kmh": current.get("wind_gusts_10m"),
+        "rain_probability_today": _first(daily.get("precipitation_probability_max")),
         "code": code,
         "label": weather_label(code),
         "today_min": _first(daily.get("temperature_2m_min")),
@@ -95,6 +97,16 @@ def parse_open_meteo(payload: dict, timezone: str = "Europe/Rome") -> dict:
         "sunset": _time_part(_first(daily.get("sunset"))),
         "observed_at": current.get("time"),
         "timezone": timezone,
+        "days": [
+            {"date": date,
+             "label": weather_label(_at(daily.get("weather_code"), i)),
+             "min": _at(daily.get("temperature_2m_min"), i),
+             "max": _at(daily.get("temperature_2m_max"), i),
+             "rain_probability": _at(daily.get("precipitation_probability_max"), i),
+             "sunrise": _time_part(_at(daily.get("sunrise"), i)),
+             "sunset": _time_part(_at(daily.get("sunset"), i))}
+            for i, date in enumerate(daily.get("time") or [])
+        ],
         "stale": False,
     }
 
@@ -122,11 +134,11 @@ class WeatherService:
         params = {
             "latitude": self.config["latitude"],
             "longitude": self.config["longitude"],
-            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
-            "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code",
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code,precipitation_probability_max",
             "hourly": "temperature_2m,weather_code",
             "timezone": self.config["timezone"],
-            "forecast_days": 2,
+            "forecast_days": 7,
         }
         return "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params)
 

@@ -3,21 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Dashboard</title>
+  <title>Dashboard Home</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <div id="dimmer" aria-hidden="true"></div>
-  <main id="viewport" aria-label="Dashboard a tre pagine">
+  <main id="viewport" aria-label="Dashboard di casa">
     <div id="track">
 
-      <!-- PAGINA 1 · HOME -->
-      <section class="page" id="page-home" aria-label="Home">
+      <section class="page" data-view="home" aria-label="Home">
         <header class="meta">
-          <span id="home-place">Como</span>
-          <span class="meta-right"><span id="demo-badge" class="badge" hidden>dati demo</span><span id="status">—</span></span>
+          <span id="home-place">Como · casa</span>
+          <span class="meta-right"><span id="status">—</span></span>
         </header>
-        <div id="leave-banner" class="leave-banner" hidden></div>
         <div class="home-grid">
           <div class="home-main">
             <div id="clock" aria-label="Ora">--:--</div>
@@ -25,6 +23,7 @@
             <div class="weather">
               <div class="weather-now"><span id="weather-temp">—°</span><span id="weather-label">Meteo…</span></div>
               <div id="weather-detail" class="muted">—</div>
+              <div id="weather-source" class="source-line"></div>
             </div>
           </div>
           <div class="home-side">
@@ -40,8 +39,37 @@
         </div>
       </section>
 
-      <!-- PAGINA 2 · CALENDARIO -->
-      <section class="page" id="page-calendar" aria-label="Calendario">
+      <section class="page" data-view="lago_aria" aria-label="Lago e aria">
+        <header class="page-head"><h1>Lago e aria</h1><span class="muted small">Como</span></header>
+        <div class="lago-grid">
+          <div class="big-block">
+            <h2>Livello del lago</h2>
+            <div id="lake-level" class="big-number">—</div>
+            <div id="lake-detail" class="muted">Caricamento…</div>
+            <div id="lake-source" class="source-line"></div>
+          </div>
+          <div class="big-block">
+            <h2>Qualità dell'aria</h2>
+            <div id="air-aqi" class="big-number">—</div>
+            <div id="air-detail" class="muted">Caricamento…</div>
+            <div id="air-source" class="source-line"></div>
+          </div>
+        </div>
+        <div id="pollen-line" class="pollen-line"></div>
+      </section>
+
+      <section class="page" data-view="fine_settimana" aria-label="Fine settimana">
+        <header class="page-head"><h1>Fine settimana</h1><span class="muted small">Como</span></header>
+        <div id="weekend-grid" class="weekend-grid"><p class="empty">Caricamento…</p></div>
+        <div id="next-days-weather" class="next-weather"></div>
+        <div id="weekend-source" class="source-line"></div>
+      </section>
+
+      <!-- Le pagine webcam vengono inserite qui dal JavaScript,
+           una per ogni webcam selezionata in Config. -->
+      <div id="webcam-pages"></div>
+
+      <section class="page" data-view="calendario" aria-label="Calendario">
         <header class="page-head">
           <h1>Calendario</h1>
           <span id="calendar-source" class="muted small"></span>
@@ -59,8 +87,7 @@
         </div>
       </section>
 
-      <!-- PAGINA 3 · ATTIVITÀ -->
-      <section class="page" id="page-tasks" aria-label="Attività">
+      <section class="page" data-view="attivita" aria-label="Attività">
         <header class="page-head">
           <h1>Attività</h1>
           <span id="tasks-count" class="muted small"></span>
@@ -78,8 +105,7 @@
         </div>
       </section>
 
-      <!-- PAGINA 4 · CONFIG -->
-      <section class="page" id="page-config" aria-label="Configurazione">
+      <section class="page" data-view="config" aria-label="Configurazione">
         <header class="page-head">
           <h1>Config</h1>
           <span id="config-status" class="muted small">Impostazioni salvate su questo dispositivo</span>
@@ -90,33 +116,17 @@
     </div>
   </main>
 
-  <!-- POPUP "ORA DI USCIRE" -->
-  <div id="leave-popup" class="leave-popup" hidden role="alertdialog"
-       aria-labelledby="leave-title" aria-describedby="leave-lines">
-    <div class="leave-card">
-      <div class="leave-kicker" id="leave-kicker">19:00</div>
-      <h1 id="leave-title">È ora di uscire</h1>
-      <div id="leave-lines" class="leave-lines">Carico meteo e strada…</div>
-      <div class="leave-actions">
-        <button type="button" id="leave-go" class="primary">Esco</button>
-        <button type="button" id="leave-snooze">Ancora 15 minuti</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- STANDBY SERALE: tocca per riaccendere -->
   <div id="sleep-overlay" class="sleep-overlay" hidden
        aria-label="Schermo in standby, tocca per riaccendere">
     <span id="sleep-clock"></span>
     <span class="sleep-hint">tocca per riaccendere</span>
   </div>
 
-  <!-- MANUTENZIONE: uscita dal kiosk solo col touch, senza tastiera -->
   <div id="maintenance" class="leave-popup" hidden role="dialog" aria-labelledby="maintenance-title">
     <div class="leave-card">
       <div class="leave-kicker">Manutenzione</div>
       <h1 id="maintenance-title">Esci dalla dashboard?</h1>
-      <div class="leave-lines">Torni al desktop del Raspberry. La dashboard si riaprirà da sola al prossimo riavvio, oppure con lo script kiosk dal terminale.</div>
+      <div class="leave-lines">Torni al desktop del Raspberry. Per rientrare, tocca il collegamento Dashboard Home sul desktop.</div>
       <div class="leave-actions">
         <button type="button" id="maintenance-exit" class="primary">Esci al desktop</button>
         <button type="button" id="maintenance-cancel">Annulla</button>
@@ -124,44 +134,7 @@
     </div>
   </div>
 
-  <!-- Cambio luogo dalla Config: nome scritto, coordinate cercate dal Pi -->
-  <div id="place-editor" class="leave-popup" hidden role="dialog" aria-labelledby="place-title">
-    <div class="leave-card">
-      <div class="leave-kicker">Luogo</div>
-      <h1 id="place-title">Cambia luogo</h1>
-      <div class="leave-lines">Scrivi il nome della località, per esempio “Cerro Maggiore” o “Como”, tocca Cerca e poi tocca il risultato giusto. Le coordinate restano solo su questo dispositivo.</div>
-      <form id="place-form" autocomplete="off">
-        <input id="place-input" type="text" maxlength="80" inputmode="text"
-               autocomplete="off" autocapitalize="words"
-               aria-label="Nome della località">
-        <!-- Tastiera propria: quella di sistema in kiosk non compare
-             sempre, e sul pannello non c'e' tastiera fisica. -->
-        <div id="place-keyboard" aria-label="Tastiera a schermo"></div>
-        <div id="place-results" hidden></div>
-        <div class="leave-actions">
-          <button type="submit" class="primary" id="place-search">Cerca</button>
-          <button type="button" id="place-cancel">Annulla</button>
-        </div>
-      </form>
-      <div id="place-result" class="config-check-result"></div>
-    </div>
-  </div>
-
-  <!-- Pulsanti di scorrimento: sul pannello touch lo swipe verticale
-       non sempre viene riconosciuto, questi funzionano sempre. -->
-  <div id="scroll-buttons" hidden>
-    <button type="button" id="scroll-up" aria-label="Scorri su">▲</button>
-    <button type="button" id="scroll-down" aria-label="Scorri giù">▼</button>
-  </div>
-
-  <nav id="nav" aria-label="Pagine">
-    <button type="button" data-page="0" class="active">Home</button>
-    <button type="button" data-page="1">Calendario</button>
-    <button type="button" data-page="2">Attività</button>
-    <button type="button" data-page="3">Config</button>
-    <button type="button" id="maintenance-open" aria-label="Manutenzione, esci dalla dashboard">•••</button>
-  </nav>
-
+  <nav id="nav" aria-label="Pagine"></nav>
   <script src="/static/app.js"></script>
 </body>
 </html>

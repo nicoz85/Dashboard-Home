@@ -348,3 +348,29 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   cursor: pointer; touch-action: manipulation;
 }
 .place-result-btn:active { background: var(--accent); color: var(--paper); }
+
+/* ---------- Pagine casa: lago, weekend, webcam ---------- */
+#track { width: auto; }
+#webcam-pages { display: contents; }
+.source-line { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-top: 10px; }
+.lago-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; min-height: 0; }
+.big-number { font-family: var(--serif); font-size: 92px; line-height: 1; margin: 14px 0 8px; }
+.big-block .muted { font-size: 17px; }
+.pollen-line { border-top: 1px solid var(--line); padding-top: 14px; font-size: 16px; color: var(--muted); }
+.weekend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding-top: 8px; }
+.weekend-temp { font-family: var(--serif); font-size: 84px; line-height: 1; margin: 12px 0 6px; }
+.weekend-card { font-size: 18px; line-height: 1.45; }
+.next-weather { display: flex; gap: 28px; flex-wrap: wrap; border-top: 1px solid var(--line);
+  margin-top: 26px; padding-top: 16px; font-size: 16px; color: var(--muted); }
+.webcam-page .page-head { margin-bottom: 12px; }
+.webcam-img { flex: 1; min-height: 0; width: 100%; object-fit: cover; border-radius: 18px;
+  background: var(--paper-soft); }
+#nav button { padding: 0 14px; font-size: 12px; letter-spacing: .14em; }
+#config-list, #next-days, #task-list { padding-right: 6px; }
+
+#nav { justify-content: space-between; gap: 0; }
+#nav button { flex: 1; padding: 0 2px; font-size: 11px; letter-spacing: .08em; }
+#nav button.active::after { left: 8px; right: 8px; }
+.page { min-width: 0; overflow: hidden; }
+.webcam-img { max-width: 100%; min-width: 0; }
+.page { flex: 0 0 100vw; width: 100vw; max-width: 100vw; }

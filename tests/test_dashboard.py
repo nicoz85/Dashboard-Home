@@ -17,9 +17,8 @@ from app.config import (DEFAULT_CONFIG, apply_settings, deep_merge,
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
-from app.leave import (LeaveService, is_leave_day, route_message,
-                       summarize_point, tomorrow_line)
-from app.server import Dashboard, make_handler, rank_places
+from app.home_data import HomeDataService, WEBCAMS
+from app.server import Dashboard, make_handler
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
 
@@ -59,21 +58,6 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_settings(config, {"display.theme": "rosso"})
 
-    def test_place_ranking_exact_name_and_italy_first(self):
-        results = [
-            {"name": "Comore", "country": "Comore", "country_code": "KM",
-             "latitude": -11.87, "longitude": 43.87, "population": 850000},
-            {"name": "Como", "admin1": "Lombardia", "country": "Italia",
-             "country_code": "IT", "latitude": 45.8081,
-             "longitude": 9.0852, "population": 83000},
-            {"name": "Como", "country": "Stati Uniti", "country_code": "US",
-             "latitude": 34.0, "longitude": -83.0, "population": 100},
-        ]
-        ranked = rank_places(results, "Como")
-        self.assertEqual(ranked[0]["name"], "Como (Lombardia)")
-        self.assertEqual(ranked[0]["latitude"], 45.8081)
-        self.assertEqual(ranked[-1]["name"], "Comore (Comore)")
-
     def test_general_brightness_setting_and_wake_level(self):
         config = json.loads(json.dumps(DEFAULT_CONFIG))
         values = apply_settings(config, {"display.brightness_percent": 40})
@@ -94,24 +78,6 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual((device / "brightness").read_text(), "10")
             control.wake(40)
             self.assertEqual((device / "brightness").read_text(), "80")
-
-    def test_tomorrow_line_first_event_and_morning_weather(self):
-        tz = ZoneInfo("Europe/Rome")
-        now = datetime(2026, 12, 28, 19, 0, tzinfo=tz)  # lunedi sera
-        events = [
-            {"title": "Riunione team", "start": "2026-12-29T09:30:00+01:00",
-             "all_day": False, "calendar_id": "lavoro"},
-            {"title": "Dentista", "start": "2026-12-29T08:00:00+01:00",
-             "all_day": False, "calendar_id": "personale"},
-        ]
-        weather = {"tomorrow_morning_temp": 4.6, "tomorrow_label": "Sereno"}
-        line = tomorrow_line(events, weather, now, True)
-        self.assertEqual(
-            line, "Domani: primo impegno 08:00 Dentista · mattino 5°, sereno.")
-        line = tomorrow_line([], weather, now, False)
-        self.assertIn("calendario non collegato", line)
-        line = tomorrow_line([], weather, now, True)
-        self.assertIn("nessun impegno in calendario", line)
 
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))
@@ -215,82 +181,59 @@ class CalendarTests(unittest.TestCase):
         self.assertFalse(status["connected"])
 
 
-class LeaveReminderTests(unittest.TestCase):
-    def test_active_only_on_workdays_not_holidays(self):
-        from datetime import date
+class HomeTests(unittest.TestCase):
+    def test_home_defaults_no_office(self):
+        self.assertNotIn("leave_reminder", DEFAULT_CONFIG)
+        self.assertEqual(DEFAULT_CONFIG["display"]["night_mode"]["start"], "22:30")
+        self.assertEqual(DEFAULT_CONFIG["display_sleep"]["start"], "23:30")
+        self.assertTrue(all(DEFAULT_CONFIG["modules"].values()))
+        selected = [k for k, v in DEFAULT_CONFIG["webcams"].items() if v]
+        self.assertEqual(selected, ["como", "sala-comacina", "tremezzo"])
+        self.assertEqual(len(WEBCAMS), 8)
+
+    def test_module_and_webcam_toggles(self):
         config = json.loads(json.dumps(DEFAULT_CONFIG))
-        self.assertTrue(is_leave_day(date(2026, 12, 28), config))   # lunedi
-        self.assertFalse(is_leave_day(date(2026, 12, 26), config))  # sabato
-        self.assertFalse(is_leave_day(date(2027, 1, 1), config))    # Capodanno
-        self.assertFalse(is_leave_day(date(2027, 12, 7), config))   # Sant'Ambrogio
-        config["leave_reminder"]["enabled"] = False
-        self.assertFalse(is_leave_day(date(2026, 12, 28), config))
+        values = apply_settings(config, {"modules.webcam": False,
+                                         "webcams.lenno": True})
+        self.assertFalse(values["modules.webcam"])
+        self.assertTrue(values["webcams.lenno"])
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"modules.rete": True})
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"webcams.como": "si"})
 
-    def test_route_weather_summary_and_message(self):
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-        now = datetime(2026, 12, 28, 19, 0, tzinfo=ZoneInfo("Europe/Rome"))
-        payload = {
-            "current": {"temperature_2m": 7.2, "apparent_temperature": 5.0,
-                        "weather_code": 3},
-            "hourly": {
-                "time": ["2026-12-28T19:00", "2026-12-28T20:00",
-                         "2026-12-28T21:00"],
-                "precipitation_probability": [10, 70, 80],
-                "precipitation": [0.0, 0.4, 0.6],
-                "wind_gusts_10m": [12, 45, 30],
-                "weather_code": [3, 61, 61],
-            },
-        }
-        departure = summarize_point("Cerro Maggiore", payload, now)
-        self.assertEqual(departure["rain_from"], "20:00")
-        self.assertEqual(departure["rain_probability_2h"], 80)
-        arrival = dict(departure, name="Como", temperature=6.0,
-                       rain_from=None, rain_probability_2h=20, gusts_kmh=10)
-        lines = route_message(
-            departure, arrival,
-            {"available": True, "minutes": 43, "distance_km": 30.5},
-            now=now)
-        text = " ".join(lines)
-        self.assertIn("Pioggia probabile dalle 20:00", text)
-        self.assertIn("Raffiche di vento fino a 45 km/h", text)
-        self.assertIn("Strada ora: 43 min col traffico", text)
-        self.assertIn("arrivo verso le 19:43", text)
-        # Senza chiave, nessun tempo e nessun messaggio.
-        lines = route_message(departure, arrival,
-                              {"available": False, "configured": False}, now=now)
-        self.assertNotIn("Strada", " ".join(lines))
-        self.assertNotIn("min", " ".join(lines))
-        # Con chiave ma errore TomTom, messaggio chiaro dichiarato.
-        lines = route_message(departure, arrival, {
-            "available": False, "configured": True,
-            "error_message": "connessione a TomTom non riuscita "
-                             "(rete assente o servizio irraggiungibile)"}, now=now)
-        self.assertIn("Tempo di percorrenza non disponibile: "
-                      "connessione a TomTom non riuscita", " ".join(lines))
+    def test_no_network_or_traffic_code(self):
+        root = Path(__file__).resolve().parent.parent
+        for rel in ("app/server.py", "app/config.py", "app/home_data.py",
+                    "static/app.js", "static/index.html"):
+            text = (root / rel).read_text(encoding="utf-8").lower()
+            for banned in ("tomtom", "pihole", "pi-hole", "ip neigh", "ping -c",
+                           "leave_reminder", "ora di uscire"):
+                self.assertNotIn(banned, text, f"{banned} in {rel}")
 
-    def test_tomtom_errors_are_plain_language(self):
-        import urllib.error
+    def test_air_and_lake_parsing(self):
         config = json.loads(json.dumps(DEFAULT_CONFIG))
-        config["leave_reminder"]["tomtom_api_key"] = "chiave-di-prova"
-
-        def forbidden(request, timeout=None):
-            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden",
-                                         None, None)
-        result = LeaveService(config, opener=forbidden).travel()
-        self.assertFalse(result["available"])
-        self.assertIn("chiave TomTom non e' valida", result["error_message"])
-
-        def offline(request, timeout=None):
-            raise urllib.error.URLError("rete assente")
-        result = LeaveService(config, opener=offline).travel()
-        self.assertIn("connessione a TomTom non riuscita",
-                      result["error_message"])
-
-        config["leave_reminder"]["tomtom_api_key"] = ""
-        result = LeaveService(config, opener=offline).travel()
-        self.assertFalse(result["configured"])
-        self.assertNotIn("error_message", result)
+        payloads = [
+            {"current": {"european_aqi": 35, "pm2_5": 12.0, "pm10": 18.0,
+                         "uv_index": 2.5, "grass_pollen": 4.0}},
+            [{"stato": "VA", "valore": "40", "data": "2026-12-26T10:00:00"}] +
+            [{"stato": "VA", "valore": "39", "data": "2026-12-25T10:00:00"}] * 150,
+        ]
+        class Resp:
+            def __init__(self, data): self.data = data
+            def read(self): return json.dumps(self.data).encode()
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        service = HomeDataService(config, opener=lambda req, timeout=15: Resp(payloads.pop(0)))
+        air = service.air()
+        self.assertEqual(air["aqi_label"], "Discreta")
+        self.assertEqual(air["pollen"]["Graminacee"], 4.0)
+        lake = service.lake()
+        self.assertEqual(lake["level_cm"], 40.0)
+        self.assertEqual(lake["trend_24h_cm"], 1.0)
+        cams = service.webcams()
+        self.assertEqual([c["slug"] for c in cams],
+                         ["como", "sala-comacina", "tremezzo"])
 
     def test_display_sleep_and_wake_with_fake_backlight(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,8 +281,10 @@ class HttpSmokeTests(unittest.TestCase):
                     headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(request) as resp:
                     self.assertTrue(json.load(resp)["task"]["done"])
-                with urllib.request.urlopen(base + "/api/leave") as resp:
-                    self.assertIn("active_today", json.load(resp))
+                with urllib.request.urlopen(base + "/api/settings") as resp:
+                    settings = json.load(resp)["settings"]
+                    self.assertIn("modules.webcam", settings)
+                    self.assertIn("webcams.como", settings)
                 request = urllib.request.Request(
                     base + "/api/display", method="POST",
                     data=json.dumps({"action": "sleep"}).encode(),

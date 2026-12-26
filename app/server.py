@@ -29,59 +29,12 @@ from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
                         load_config, public_config, save_local_config)
 from app.display import DisplayControl
 from app.holidays import italian_holidays
-from app.leave import LeaveService, is_leave_day, tomorrow_line
+from app.home_data import HomeDataService
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.weather import WeatherService
 
 STATIC_DIR = PROJECT_ROOT / "static"
-
-
-def _normalize_place(text: str) -> str:
-    import unicodedata
-    decomposed = unicodedata.normalize("NFKD", str(text or ""))
-    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(plain.casefold().split())
-
-
-def rank_places(results: list, query: str) -> list[dict]:
-    """Ordina i candidati geocoding: nome esatto, Italia, popolazione."""
-    wanted = _normalize_place(query)
-    candidates = []
-    for item in results or []:
-        if not isinstance(item, dict):
-            continue
-        try:
-            latitude = float(item["latitude"])
-            longitude = float(item["longitude"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        name = str(item.get("name") or query)
-        admin1 = str(item.get("admin1") or "")
-        country = str(item.get("country") or "")
-        country_code = str(item.get("country_code") or "")
-        if country_code == "IT" and admin1:
-            label = f"{name} ({admin1})"
-        elif country:
-            label = f"{name} ({country})"
-        elif admin1:
-            label = f"{name} ({admin1})"
-        else:
-            label = name
-        candidates.append({
-            "name": label,
-            "latitude": latitude,
-            "longitude": longitude,
-            "_exact": _normalize_place(name) == wanted,
-            "_italy": country_code == "IT",
-            "_population": item.get("population") or 0,
-        })
-    candidates.sort(key=lambda c: (not c["_exact"], not c["_italy"],
-                                   -c["_population"]))
-    for candidate in candidates:
-        for key in ("_exact", "_italy", "_population"):
-            candidate.pop(key, None)
-    return candidates[:6]
 
 
 class Dashboard:
@@ -90,7 +43,7 @@ class Dashboard:
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
         self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
-        self.leave = LeaveService(config)
+        self.home = HomeDataService(config)
         self.data_dir = data_dir
         self.display = DisplayControl(data_dir)
 
@@ -139,63 +92,6 @@ class Dashboard:
                                                e.get("title", "")))
         return {"source": source, "events": events, "calendars": calendars,
                 "days": group_events_by_day(events, self.config["timezone"])}
-
-    def leave_payload(self, force: bool = False) -> dict:
-        tz = ZoneInfo(self.config["timezone"])
-        now = datetime.now(tz)
-        leave = self.config.get("leave_reminder", {})
-        active = is_leave_day(now.date(), self.config)
-        payload = {"active_today": active, "summary": None}
-        # Il meteo del tragitto si scarica solo nella fascia serale
-        # utile (o su richiesta esplicita, per la prova del popup).
-        try:
-            hour, minute = [int(x) for x in str(leave.get("time", "19:00")).split(":")]
-            target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-            in_window = target - timedelta(minutes=75) <= now <= target + timedelta(minutes=90)
-        except (TypeError, ValueError):
-            in_window = False
-        if leave.get("enabled", True) and (force or (active and in_window)):
-            summary = dict(self.leave.summary(now))
-            calendar = self.calendar()
-            line = tomorrow_line(
-                calendar.get("events") or [], self.weather.get(), now,
-                calendar.get("source") == "google")
-            summary["lines"] = list(summary.get("lines") or []) + [line]
-            summary["tomorrow"] = line
-            payload["summary"] = summary
-        return payload
-
-    def geocode_candidates(self, name: str) -> list[dict]:
-        """Nome di luogo -> candidati ordinati, via Open-Meteo.
-
-        Con un solo risultato "Como" diventava "Comore": si chiedono
-        piu' candidati e si ordinano con nome esatto e Italia prima,
-        poi per popolazione. La scelta finale la fa l'utente dal touch.
-        """
-        import urllib.parse
-        import urllib.request
-        url = ("https://geocoding-api.open-meteo.com/v1/search?"
-               + urllib.parse.urlencode(
-                   {"name": name, "count": 10, "language": "it",
-                    "format": "json"}))
-        try:
-            with urllib.request.urlopen(url, timeout=8) as response:
-                results = json.load(response).get("results") or []
-        except (OSError, ValueError):
-            return []
-        return rank_places(results, name)
-
-    def geocode(self, name: str) -> dict | None:
-        candidates = self.geocode_candidates(name)
-        return candidates[0] if candidates else None
-
-    def places(self) -> dict:
-        leave = self.config.get("leave_reminder", {})
-        return {
-            "from": (leave.get("from") or {}).get("name", ""),
-            "to": (leave.get("to") or {}).get("name", ""),
-            "weather": self.config.get("location_name", ""),
-        }
 
     def version(self) -> str:
         """Versione installata: commit Git corto e data, es. '0494ff1 · 2026-12-25'."""
@@ -261,7 +157,9 @@ class Dashboard:
             "weather": self.weather.get(),
             "calendar": self.calendar(),
             "tasks": self.tasks.list(),
-            "leave": self.leave_payload(),
+            "air": self.home.air(),
+            "lake": self.home.lake(),
+            "webcams": self.home.webcams(),
             "google": google_status(self.config),
         }
 
@@ -296,8 +194,7 @@ def make_handler(dashboard: Dashboard):
                 return self.send_json({"ok": True})
             if path == "/api/settings":
                 return self.send_json({"settings": editable_settings(dashboard.config),
-                                       "version": dashboard.version(),
-                                       "places": dashboard.places()})
+                                       "version": dashboard.version()})
             if path == "/api/state":
                 return self.send_json(dashboard.state())
             if path == "/api/weather":
@@ -306,9 +203,6 @@ def make_handler(dashboard: Dashboard):
                 return self.send_json(dashboard.calendar())
             if path == "/api/tasks":
                 return self.send_json({"tasks": dashboard.tasks.list()})
-            if path == "/api/leave":
-                force = parse_qs(urlparse(self.path).query).get("force") == ["1"]
-                return self.send_json(dashboard.leave_payload(force=force))
             if path in ("/", "/index.html"):
                 return self.serve_file(STATIC_DIR / "index.html")
             if path.startswith("/static/"):
@@ -331,63 +225,25 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
-                if path == "/api/settings/place/search":
-                    payload = self.read_json()
-                    name = " ".join(str(payload.get("name", "")).split())[:80]
-                    if not name:
-                        return self.send_json({"error": "Scrivi un nome."}, 400)
-                    candidates = dashboard.geocode_candidates(name)
-                    if not candidates:
-                        return self.send_json({"error":
-                            f"Luogo '{name}' non trovato. Controlla il nome e riprova."}, 404)
-                    return self.send_json({"candidates": candidates})
-                if path == "/api/settings/place":
-                    payload = self.read_json()
-                    which = payload.get("which")
-                    name = " ".join(str(payload.get("name", "")).split())[:80]
-                    chosen = payload.get("place")
-                    if which not in ("from", "to", "weather") or (not name and not chosen):
-                        return self.send_json({"error": "Luogo non valido."}, 400)
-                    if isinstance(chosen, dict):
-                        try:
-                            place = {
-                                "name": " ".join(str(chosen["name"]).split())[:80],
-                                "latitude": float(chosen["latitude"]),
-                                "longitude": float(chosen["longitude"]),
-                            }
-                            if not place["name"] or not (-90 <= place["latitude"] <= 90
-                                                         and -180 <= place["longitude"] <= 180):
-                                raise ValueError
-                        except (KeyError, TypeError, ValueError):
-                            return self.send_json({"error": "Luogo non valido."}, 400)
-                    else:
-                        place = dashboard.geocode(name)
-                    if place is None:
-                        return self.send_json({"error":
-                            f"Luogo '{name}' non trovato. Controlla il nome e riprova."}, 404)
-                    if which == "weather":
-                        dashboard.config["location_name"] = place["name"]
-                        dashboard.config["latitude"] = place["latitude"]
-                        dashboard.config["longitude"] = place["longitude"]
-                        dashboard.weather._cache = None
-                    else:
-                        dashboard.config["leave_reminder"][which] = place
-                        dashboard.leave._travel_cache = None
-                        dashboard.leave._weather_cache = None
-                    save_local_config(dashboard.config)
-                    return self.send_json({"place": place})
-                if path == "/api/check/tomtom":
-                    dashboard.leave._travel_cache = None  # prova vera, non cache
-                    travel = dashboard.leave.travel()
-                    if travel.get("available"):
-                        message = (f"TomTom funziona: {travel['minutes']} minuti, "
-                                   f"{travel['distance_km']} km col traffico di adesso.")
-                        return self.send_json({"ok": True, "message": message})
-                    if not travel.get("configured"):
-                        return self.send_json({"ok": False, "message":
-                            "Nessuna chiave TomTom configurata su questo dispositivo."})
+                if path == "/api/check/air":
+                    air = dashboard.home.air(force=True)
+                    if air.get("available") and not air.get("stale"):
+                        return self.send_json({"ok": True, "message":
+                            f"Aria funziona: indice {air.get('aqi')} "
+                            f"({str(air.get('aqi_label','')).lower()}), "
+                            f"UV {air.get('uv')} (Open-Meteo CAMS)."})
                     return self.send_json({"ok": False, "message":
-                        "TomTom non risponde: " + travel.get("error_message", "errore sconosciuto") + "."})
+                        "Aria non aggiornata: fonte non raggiungibile ora."})
+                if path == "/api/check/lake":
+                    lake = dashboard.home.lake(force=True)
+                    if lake.get("available") and not lake.get("stale"):
+                        return self.send_json({"ok": True, "message":
+                            f"Livello lago funziona: {lake.get('level_cm')} cm "
+                            f"a {lake.get('station')} (ARPA Lombardia)."})
+                    return self.send_json({"ok": False, "message":
+                        "Livello lago non aggiornato: fonte ARPA non raggiungibile ora."})
+                if path == "/api/check/webcam":
+                    return self.send_json(dashboard.home.check_webcam())
                 if path == "/api/check/update":
                     return self.send_json(dashboard.update_status(force=True))
                 if path == "/api/check/weather":

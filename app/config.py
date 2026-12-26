@@ -30,35 +30,31 @@ DEFAULT_CONFIG = {
         ],
         "night_mode": {
             "enabled": True,
-            "start": "21:30",
+            "start": "22:30",
             "end": "07:00",
             "dim_opacity": 0.28,
         },
     },
-    # Avviso "Ora di uscire": popup all'ora impostata nei giorni
-    # lavorativi, con meteo del tragitto e tempo di percorrenza.
-    # Le coordinate di casa NON vanno nel repository: qui c'e' Como
-    # centro; nel config.json locale si possono precisare.
-    "leave_reminder": {
-        "enabled": True,
-        "time": "19:00",
-        "prewarn_minutes": 15,
-        "days": [1, 2, 3, 4, 5],  # 1=lunedi ... 7=domenica
-        "snooze_minutes": 15,
-        "max_snoozes": 2,
-        # Tempo effettivo col traffico: solo con chiave TomTom gratuita
-        # nel config.json locale. Senza chiave, nessun tempo mostrato.
-        "tomtom_api_key": "",
-        "from": {"name": "Cerro Maggiore (IPG Photonics)",
-                 "latitude": 45.5978, "longitude": 8.9652},
-        "to": {"name": "Como", "latitude": 45.8081, "longitude": 9.0852},
+    # Pagine/moduli visibili in rotazione touch.
+    "modules": {
+        "lago_aria": True,
+        "fine_settimana": True,
+        "webcam": True,
+        "calendario": True,
+        "attivita": True,
+    },
+    # Webcam Valtline selezionate (scatti, non video).
+    "webcams": {
+        "como": True, "sala-comacina": True, "lenno": False,
+        "tremezzo": True, "varenna": False, "bellano": False,
+        "colico": False, "domaso": False,
     },
     # Standby serale del pannello: schermo al minimo/spento dalle 20:00,
     # si riaccende toccandolo e torna in standby dopo qualche minuto
     # finche' non arriva l'ora di fine.
     "display_sleep": {
         "enabled": True,
-        "start": "20:00",
+        "start": "23:30",
         "end": "07:00",
         "resleep_minutes": 5,
         "brightness_percent": 5,
@@ -104,27 +100,18 @@ def public_config(config: dict) -> dict:
         "demo_mode": bool(config["demo_mode"]),
         "refresh": config["refresh"],
         "display": config["display"],
-        # Del promemoria uscita servono orari e nomi, non le coordinate
-        # precise che l'utente puo' aver messo nel config locale.
-        "leave_reminder": {
-            k: v for k, v in config.get("leave_reminder", {}).items()
-            if k not in ("from", "to", "tomtom_api_key")
-        },
+        "modules": config.get("modules", {}),
+        "webcams": config.get("webcams", {}),
         "display_sleep": config.get("display_sleep", {}),
         "google_enabled": bool(config.get("google", {}).get("enabled")),
     }
 
 
 # --- Impostazioni modificabili dal pannello (pagina Config) ---------------
-# Lista chiusa: dal touch si toccano solo questi valori. Chiavi TomTom,
-# credenziali Google e coordinate non sono mai esposte né modificabili qui.
+# Lista chiusa: dal touch si toccano solo questi valori.
+# Credenziali Google e coordinate non sono mai esposte né modificabili qui.
 EDITABLE_SETTINGS = {
     # percorso nel config: (tipo, minimo, massimo)
-    "leave_reminder.enabled": ("bool", None, None),
-    "leave_reminder.time": ("time", None, None),
-    "leave_reminder.prewarn_minutes": ("int", 0, 60),
-    "leave_reminder.snooze_minutes": ("int", 5, 60),
-    "leave_reminder.max_snoozes": ("int", 0, 5),
     "display_sleep.enabled": ("bool", None, None),
     "display_sleep.start": ("time", None, None),
     "display_sleep.end": ("time", None, None),
@@ -161,6 +148,10 @@ def _set_path(config: dict, dotted: str, value) -> None:
 def editable_settings(config: dict) -> dict:
     """Valori correnti delle impostazioni da pannello, in forma piatta."""
     values = {}
+    for name, enabled in (config.get("modules") or {}).items():
+        values[f"modules.{name}"] = bool(enabled)
+    for name, enabled in (config.get("webcams") or {}).items():
+        values[f"webcams.{name}"] = bool(enabled)
     for dotted in EDITABLE_SETTINGS:
         if dotted == "display.night_mode.dim_percent":
             opacity = _get_path(config, "display.night_mode.dim_opacity")
@@ -175,6 +166,12 @@ def apply_settings(config: dict, updates: dict) -> dict:
     if not isinstance(updates, dict) or not updates:
         raise ValueError("Nessuna impostazione da salvare.")
     for dotted, value in updates.items():
+        if dotted.startswith(("modules.", "webcams.")):
+            section, _, name = dotted.partition(".")
+            if name not in (config.get(section) or {}) or not isinstance(value, bool):
+                raise ValueError(f"Impostazione non modificabile: {dotted}")
+            _set_path(config, dotted, value)
+            continue
         if dotted not in EDITABLE_SETTINGS:
             raise ValueError(f"Impostazione non modificabile: {dotted}")
         kind, low, high = EDITABLE_SETTINGS[dotted]

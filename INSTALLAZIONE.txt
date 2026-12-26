@@ -1,8 +1,8 @@
 DASHBOARD HOME - VERSIONE CASALINGA PER NICO E CRISTINA
 Pensata per Raspberry Pi con display touch 800x480: avvio, uscita,
 aggiornamento, impostazioni e risveglio funzionano solo col touch,
-senza tastiera. Punto di partenza copiato da Dashboard-RPi il
-26 dicembre 2026, da adattare.
+senza tastiera. Ispirata a Lario-Wall senza le cose di rete: meteo e aria Open-Meteo,
+livello del lago ARPA, webcam Valtline a scatti, calendario e attivita'.
 
 DASHBOARD HOME - ISTRUZIONI DI INSTALLAZIONE
 ============================================
@@ -243,137 +243,36 @@ spegnimento automatico:
 USO DELLA DASHBOARD
 -------------------
 
-La dashboard ha tre pagine:
+Pagine, si cambia con swipe o toccando la navigazione in basso:
 
-- HOME: orologio, data, meteo di Como, prossimi impegni e attivita'
-  principali.
-- CALENDARIO: agenda di oggi e dei prossimi giorni.
-- ATTIVITA: lista delle cose da fare, con aggiunta, spunta ed
-  eliminazione dal touch.
+- HOME: orologio, data, meteo di Como con min/max, probabilita' di
+  pioggia, alba e tramonto, prossimi impegni e attivita'.
+- LAGO E ARIA: livello del Lago di Como con tendenza 24 ore (ARPA
+  Lombardia), qualita' dell'aria, PM, pollini e UV (Open-Meteo CAMS).
+- FINE SETTIMANA: sabato e domenica a Como e prossimi giorni in breve.
+- WEBCAM: scatti Valtline del lago, una pagina piena per ogni webcam
+  selezionata in Config. Solo fotografie, niente video.
+- CALENDARIO: agenda e festivita' italiane, Sant'Abbondio e
+  Sant'Ambrogio compresi. Google non ancora collegato: lo dichiara.
+- ATTIVITA: lista da fare locale, dal touch.
+- CONFIG: pagine e webcam attive, sfondo Automatico/E-ink/Nero,
+  luminosita', attenuazione e standby, verifiche delle fonti,
+  versione, aggiornamento e uscita al desktop.
 
-Per cambiare pagina si puo' fare uno swipe sul pannello oppure toccare
-HOME, CALENDARIO o ATTIVITA nella parte bassa dello schermo.
+Ogni dato dichiara fonte e orario; se una fonte non risponde, la
+pagina lo dice in parole semplici e mostra l'ultimo dato salvato
+dichiarandolo. Nessuna chiave serve: meteo, aria, lago e webcam
+sono gratuiti senza account.
 
-Nella pagina CALENDARIO, se ci sono piu' calendari, in alto compaiono
-i pulsanti "Tutti" e uno per ciascun calendario: toccandone uno si
-vede solo quel calendario, anche nei "Prossimi impegni" della HOME.
-La scelta resta salvata sul Raspberry Pi.
+Sera: attenuazione dalle 22:30, standby 23:30-07:00 con schermata
+nera e retroilluminazione al minimo dove possibile. Toccando si
+riaccende alla luminosita' scelta; se e' ancora notte, dopo qualche
+minuto torna in standby. Orari modificabili in Config.
 
-Le festivita' nazionali italiane sono mostrate automaticamente come
-calendario "Festivita' italiane", inclusi Sant'Abbondio (31 agosto,
-patrono di Como) e Sant'Ambrogio (7 dicembre, patrono di Milano).
-
-Dopo circa due minuti senza tocchi, la dashboard torna automaticamente
-alla pagina HOME. Il fondo e' grigio carta opaco, non bianco luminoso,
-per non dare fastidio tra monitor e tastiera. Dalle 21:30 si attenua
-automaticamente con la modalita' notte.
-
-AVVISO "ORA DI USCIRE" E STANDBY SERALE
----------------------------------------
-
-La dashboard e' pensata per la scrivania in ufficio. Nei giorni
-lavorativi (lunedi-venerdi, festivita' escluse, patroni inclusi):
-
-- alle 18:45 compare un preavviso discreto nella HOME;
-- alle 19:00 compare un popup a tutto schermo "E' ora di uscire",
-  con meteo di Cerro Maggiore (IPG Photonics) e Como, pioggia
-  prevista nelle due ore successive e vento/nebbia/brina se
-  presenti. Nessuna frase motivazionale: solo fatti;
-- il tempo di percorrenza verso Como compare solo se e' quello
-  effettivo col traffico in tempo reale, tramite la chiave TomTom
-  gratuita spiegata nella sezione dedicata qui sotto. Senza chiave
-  non viene mostrato nessun tempo;
-- i pulsanti sono solo "Esco" e "Ancora 15 minuti" (massimo due
-  rinvii): niente campi da scrivere, sul pannello non c'e' tastiera;
-- dalle 20:00 lo schermo va in standby: schermata nera con orologio
-  tenue e retroilluminazione al minimo, se il pannello lo permette.
-  Toccandolo si riaccende; se e' ancora sera, dopo 5 minuti torna in
-  standby da solo. Alle 07:00 si riaccende comunque.
-
-Orari, giorni, rinvii e punti del tragitto si cambiano in config.json
-(sezioni leave_reminder e display_sleep). Le coordinate precise di
-casa, se si vogliono usare, vanno solo nel config.json locale sul
-Raspberry Pi, mai nel repository GitHub: nel progetto c'e' Como
-centro.
-
-
-CHIAVE TOMTOM PER IL TEMPO DI PERCORRENZA COL TRAFFICO
-------------------------------------------------------
-
-A cosa serve
-  TomTom sa quanto traffico c'e' adesso sulle strade. Alle 19:00 la
-  dashboard gli chiede: "Da Cerro Maggiore a Como, quanto ci vuole
-  in questo momento?". Per rispondere, TomTom vuole sapere chi sta
-  chiedendo: la chiave e' come una password che identifica il tuo
-  account gratuito. Non si paga niente, non serve la carta di
-  credito e la dashboard fa una o due richieste al giorno, molto
-  sotto il limite gratuito.
-
-Passo 1 - Crea l'account gratuito
-  1. Vai su https://my.tomtom.com
-  2. Registrati gratis con la tua email e una password.
-  3. Se arriva una email di conferma, aprila e conferma l'account.
-
-Passo 2 - Copia la chiave
-  1. Entra su my.tomtom.com con il tuo account.
-  2. Apri la sezione "API & SDK Keys".
-  3. C'e' gia' una chiave pronta, chiamata "My first API key":
-     copiala. Se non ci fosse, creane una nuova con il pulsante di
-     creazione chiave, dalle un nome (per esempio Dashboard-Home) e,
-     se chiede quali servizi abilitare, abilita Routing/Traffico.
-  4. Non incollare la chiave in chat e non metterla su GitHub:
-     deve restare solo sul tuo Raspberry Pi.
-
-Passo 3 - Metti la chiave sul Raspberry Pi
-  Dalla cartella del progetto sul Raspberry Pi:
-
-      cd
-    cd Dashboard-Home
-      python3 scripts/set-tomtom-key.py
-
-  Incolla la chiave quando la chiede e premi Invio. Mentre la
-  incolli non si vede niente a schermo: e' normale, e' per non
-  mostrarla a chi guarda.
-  Lo script la prova subito con una richiesta vera di percorso col
-  traffico:
-  - se funziona, la salva nel file config.json locale e stampa
-    "Chiave valida e salvata" con il tempo di prova;
-  - se non funziona, NON la salva e dice in chiaro perche'.
-
-Passo 4 - Riavvia la dashboard
-      sudo reboot
-  Dal prossimo avviso delle 19:00 il popup mostrera' anche una riga
-  come: "Strada ora: 43 min col traffico (30,5 km). Partendo ora,
-  arrivo verso le 19:43".
-
-Se qualcosa va storto
-  Se la chiave c'e' ma la comunicazione con TomTom fallisce, il
-  popup lo dichiara in chiaro, per esempio:
-  - "Tempo di percorrenza non disponibile: connessione a TomTom non
-    riuscita (rete assente o servizio irraggiungibile)."
-  - "Tempo di percorrenza non disponibile: la chiave TomTom non e'
-    valida o non ha il permesso per il traffico."
-  - "Tempo di percorrenza non disponibile: limite giornaliero
-    gratuito TomTom raggiunto."
-  Niente codici strani e niente tempi inventati. Per cambiare
-  chiave basta rilanciare python3 scripts/set-tomtom-key.py.
-
-Per provare popup e standby senza aspettare la sera, nell'anteprima
-su PC aprire:
-
-    http://127.0.0.1:8767/?prova=uscita
-    http://127.0.0.1:8767/?prova=standby
-
-Se alle 20:00 lo schermo diventa nero ma la retroilluminazione resta
-accesa, mancano i permessi: rilanciare bash scripts/install.sh e
-riavviare, oppure controllare che l'utente sia nel gruppo video
-(comando: groups).
-
-Per uscire temporaneamente dalla visualizzazione a tutto schermo,
-toccare i tre puntini nella barra in basso e poi "Esci al desktop"
-(senza tastiera), oppure con una tastiera premere Alt+F4. Per riaprirla:
-
-    bash scripts/kiosk.sh
+Niente avvio automatico: si lancia dal collegamento Dashboard Home
+sul desktop, cosi' sullo stesso Raspberry si sceglie quale dashboard
+aprire. Per uscire: Config oppure tre puntini in basso, poi
+"Esci al desktop".
 
 
 AGGIORNARE LA DASHBOARD
@@ -417,7 +316,8 @@ Nel file si possono modificare, tra le altre cose:
 - orari e intensita' della modalita' notte;
 - festivita' italiane: display.show_italian_holidays (true/false) e
   le festivita' locali display.local_holidays (santi patroni);
-- avviso uscita e standby serale (sezioni leave_reminder e
+- pagine e webcam attive (sezioni modules e webcams);
+- attenuazione e standby serale (sezioni display.night_mode e
   display_sleep: orari, giorni, rinvii, tragitto, luminosita');
 - calendari Google da mostrare, quando il collegamento sara' attivo.
 
@@ -546,10 +446,9 @@ NOTA SULLA PRIVACY
 La dashboard funziona localmente sul Raspberry Pi e non e' esposta alla
 rete di casa: risponde solo sul Pi stesso (127.0.0.1). Configurazione,
 attivita' locali e future credenziali Google non vengono caricate nel
-repository GitHub. Le chiamate esterne attuali sono il meteo a
-Open-Meteo e, solo con chiave TomTom configurata, il percorso col
-traffico a TomTom, con le coordinate configurate per meteo e
-tragitto.
+repository GitHub. Le chiamate esterne sono solo verso fonti pubbliche senza chiave:
+meteo e aria Open-Meteo, livello del lago ARPA Lombardia, scatti
+webcam Valtline. Nessuna scansione della rete di casa.
 
 AVVIO MANUALE
 Niente avvio automatico al login o all'accensione: apri il collegamento sul desktop della dashboard che vuoi usare. Il backend parte in quel momento.

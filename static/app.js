@@ -3,11 +3,68 @@
 
 const $ = (sel) => document.querySelector(sel);
 const track = $("#track");
-const navButtons = [...document.querySelectorAll("#nav button[data-page]")];
-const HASHES = ["#home", "#calendario", "#attivita", "#config"];
-let page = Math.max(0, HASHES.indexOf(location.hash));
-if (location.hash === "#calendar") page = 1;
-if (location.hash === "#tasks") page = 2;
+let navButtons = [];
+let HASHES = ["#home"];
+let page = 0;
+const initialHash = location.hash;
+const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Weekend",
+  webcam:"Webcam", calendario:"Calendario", attivita:"Attività", config:"Config"};
+function buildPages(modules, webcams) {
+  const trackEl = $("#track");
+  // Webcam: una pagina piena per ogni scatto selezionato.
+  const holder = $("#webcam-pages");
+  trackEl.querySelectorAll(".webcam-page").forEach(el => el.remove());
+  holder.innerHTML = "";
+  if (modules.webcam) {
+    for (const cam of webcams || []) {
+      const sec = document.createElement("section");
+      sec.className = "page webcam-page"; sec.dataset.view = "webcam";
+      sec.setAttribute("aria-label", "Webcam " + cam.name);
+      const bust = Math.floor(Date.now() / 120000);
+      sec.innerHTML = `<header class="page-head"><h1>${esc(cam.name)}</h1>` +
+        `<span class="muted small">scatto, non video</span></header>` +
+        `<img class="webcam-img" alt="Webcam ${esc(cam.name)}" ` +
+        `src="${esc(cam.image_url)}?t=${bust}">` +
+        `<div class="source-line">Fonte: Valtline Webcam · scatti ogni pochi minuti ` +
+        `nelle ore di luce, aggiornati alle ${timeFmt.format(new Date())}</div>`;
+      holder.appendChild(sec);
+    }
+  }
+  const order = ["home","lago_aria","fine_settimana","webcam","calendario","attivita","config"];
+  const pages = [];
+  for (const view of order) {
+    if (view === "webcam") { pages.push(...holder.children); continue; }
+    const el = trackEl.querySelector(`.page[data-view="${view}"]`);
+    if (!el) continue;
+    const visible = view === "home" || view === "config" || modules[view] !== false;
+    el.style.display = visible ? "" : "none";
+    if (visible) pages.push(el);
+  }
+  // Riordina fisicamente le pagine visibili nel track.
+  for (const el of pages) trackEl.appendChild(el);
+  trackEl.style.width = (pages.length * 100) + "vw";
+  HASHES = pages.map(el => "#" + el.dataset.view.replace("_","-"));
+  const nav = $("#nav"); nav.innerHTML = "";
+  navButtons = pages.map((el, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.dataset.page = i;
+    btn.textContent = VIEW_LABELS[el.dataset.view] || el.dataset.view;
+    btn.addEventListener("click", () => goTo(i));
+    nav.appendChild(btn); return btn;
+  });
+  const maint = document.createElement("button");
+  maint.type = "button"; maint.id = "maintenance-open";
+  maint.setAttribute("aria-label", "Manutenzione, esci dalla dashboard");
+  maint.textContent = "•••";
+  maint.addEventListener("click", () => { $("#maintenance").hidden = false; });
+  nav.appendChild(maint);
+  const wanted = HASHES.indexOf(initialHash);
+  if (wanted >= 0) page = wanted;
+  page = Math.min(page, pages.length - 1);
+  trackEl.style.transition = "none";
+  goTo(page, { fromUser: false });
+  requestAnimationFrame(() => { trackEl.style.transition = ""; });
+}
 
 let config = null;
 let autoHomeTimer = null;
@@ -19,16 +76,13 @@ try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
-  page = Math.min(3, Math.max(0, next));
+  page = Math.min(Math.max(0, HASHES.length - 1), Math.max(0, next));
   track.style.transform = `translateX(${-page * 100}vw)`;
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
   if (fromUser) restartAutoHome();
-  $("#scroll-buttons").hidden = page === 0;
 }
-navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
 /* Manutenzione dal touch: niente tastiera sul pannello. */
-$("#maintenance-open").addEventListener("click", () => { $("#maintenance").hidden = false; });
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
 $("#maintenance-exit").addEventListener("click", async () => {
   $("#maintenance-exit").textContent = "Esco…";
@@ -151,10 +205,62 @@ function renderWeather(weather) {
   const parts = [];
   if (weather.today_min != null && weather.today_max != null)
     parts.push(`min ${Math.round(weather.today_min)}° · max ${Math.round(weather.today_max)}°`);
-  if (weather.feels_like != null) parts.push(`percepiti ${Math.round(weather.feels_like)}°`);
+  if (weather.rain_probability_today != null) parts.push(`pioggia ${weather.rain_probability_today}%`);
+  if (weather.sunrise) parts.push(`alba ${weather.sunrise}`);
   if (weather.sunset) parts.push(`tramonto ${weather.sunset}`);
   if (weather.stale) parts.push("dato non aggiornato");
   $("#weather-detail").textContent = parts.join("   ·   ");
+  $("#weather-source").textContent = "Fonte: Open-Meteo" +
+    (weather.fetched_at ? " · aggiornato alle " + timeFmt.format(new Date(weather.fetched_at)) : "") +
+    (weather.stale ? " · ultimo dato salvato" : "");
+}
+function renderLakeAir(state) {
+  const lake = state.lake, air = state.air;
+  if (lake?.available) {
+    $("#lake-level").textContent = `${Math.round(lake.level_cm)} cm`;
+    const trend = lake.trend_24h_cm == null ? "" :
+      ` · ${lake.trend_24h_cm > 0 ? "+" : ""}${lake.trend_24h_cm} cm in 24 ore`;
+    $("#lake-detail").textContent = `Stazione ${lake.station}${trend}`;
+    $("#lake-source").textContent = "Fonte: ARPA Lombardia, open data Regione Lombardia" +
+      (lake.stale ? " · ultimo dato salvato" : "");
+  } else {
+    $("#lake-level").textContent = "—";
+    $("#lake-detail").textContent = "Livello non disponibile ora. Riprovo da solo.";
+    $("#lake-source").textContent = "Fonte: ARPA Lombardia";
+  }
+  if (air?.available) {
+    $("#air-aqi").textContent = air.aqi ?? "—";
+    $("#air-detail").textContent =
+      `${air.aqi_label} · PM2.5 ${air.pm2_5 ?? "—"} · PM10 ${air.pm10 ?? "—"} · UV ${air.uv ?? "—"}`;
+    const pollen = Object.entries(air.pollen || {}).filter(([,v]) => v > 0);
+    $("#pollen-line").textContent = pollen.length
+      ? "Pollini: " + pollen.map(([k,v]) => `${k} ${v}`).join(" · ")
+      : "Pollini: bassi o fuori stagione.";
+    $("#air-source").textContent = "Fonte: Open-Meteo, modelli CAMS Copernicus" +
+      (air.stale ? " · ultimo dato salvato" : "");
+  } else {
+    $("#air-aqi").textContent = "—";
+    $("#air-detail").textContent = "Aria non disponibile ora. Riprovo da solo.";
+    $("#air-source").textContent = "Fonte: Open-Meteo, modelli CAMS Copernicus";
+  }
+}
+function renderWeekend(weather) {
+  const days = weather?.days || [];
+  const byWeekday = {};
+  for (const d of days) {
+    const wd = new Date(d.date + "T12:00:00").getDay();
+    if ((wd === 6 || wd === 0) && !byWeekday[wd]) byWeekday[wd] = d;
+  }
+  const card = (title, d) => d
+    ? `<div class="weekend-card"><h2>${title}</h2><div class="weekend-temp">${Math.round(d.max)}°</div>` +
+      `<div>${esc(d.label)}</div><div class="muted">min ${Math.round(d.min)}° · pioggia ${d.rain_probability ?? "—"}%</div>` +
+      `<div class="muted">alba ${d.sunrise || "—"} · tramonto ${d.sunset || "—"}</div></div>`
+    : `<div class="weekend-card"><h2>${title}</h2><p class="empty">Previsione non ancora disponibile.</p></div>`;
+  $("#weekend-grid").innerHTML = card("Sabato", byWeekday[6]) + card("Domenica", byWeekday[0]);
+  $("#next-days-weather").innerHTML = days.slice(0, 5).map(d =>
+    `<span>${esc(shortDayFmt.format(new Date(d.date + "T12:00:00")))} ${Math.round(d.min)}–${Math.round(d.max)}°</span>`).join("");
+  $("#weekend-source").textContent = "Fonte: Open-Meteo · Como" +
+    (weather?.stale ? " · ultimo dato salvato" : "");
 }
 
 function calendarList(calendar) {
@@ -259,17 +365,16 @@ async function loadState() {
     const state = await response.json();
     config = state.config;
     setFormatters(config.timezone); lastMinute = ""; tickClock();
-    $("#home-place").textContent = config.location_name;
-    $("#demo-badge").hidden = true;
+    $("#home-place").textContent = config.location_name + " · casa";
     $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
     renderWeather(state.weather);
-    leaveState = state.leave;
-    if (state.leave?.summary) leaveSummary = state.leave.summary;
+    renderLakeAir(state);
+    renderWeekend(state.weather);
+    buildPages(config.modules || {}, state.webcams || []);
     renderCalendar(state.calendar);
     renderTasks(state.tasks);
     applyNightMode();
     restartAutoHome();
-    checkLeave();
     checkSleep();
   } catch {
     $("#status").textContent = "offline";
@@ -304,103 +409,7 @@ $("#clear-completed").addEventListener("click", () =>
 goTo(page, { fromUser: false });
 
 
-/* ---------------- Avviso "Ora di uscire" + standby serale ---------------- */
-let leaveState = null;
-let leaveSummary = null;
-const testMode = new URLSearchParams(location.search).get("prova");
-
-function leaveStore() {
-  try { return JSON.parse(localStorage.getItem("dashboard-leave") || "{}"); }
-  catch { return {}; }
-}
-function saveLeaveStore(store) {
-  try { localStorage.setItem("dashboard-leave", JSON.stringify(store)); } catch {}
-}
-function dayKey(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone }).format(now);
-}
-function minutesNow(now = new Date()) {
-  return now.getHours() * 60 + now.getMinutes();
-}
-
-async function ensureLeaveSummary() {
-  if (leaveSummary) return leaveSummary;
-  try {
-    const response = await fetch("/api/leave?force=1", { cache: "no-store" });
-    const payload = await response.json();
-    leaveSummary = payload.summary;
-  } catch { leaveSummary = null; }
-  return leaveSummary;
-}
-
-async function showLeavePopup() {
-  const cfg = config?.leave_reminder ?? {};
-  const store = leaveStore();
-  const snoozes = store.date === dayKey() ? (store.snoozes ?? 0) : 0;
-  $("#leave-kicker").textContent =
-    `${cfg.time ?? "19:00"} · ora di uscire` +
-    (snoozes ? ` · rinvio ${snoozes} di ${cfg.max_snoozes ?? 2}` : "");
-  $("#leave-title").textContent = snoozes >= (cfg.max_snoozes ?? 2)
-    ? "Ultimo avviso: è ora di uscire" : "È ora di uscire";
-  const snoozeBtn = $("#leave-snooze");
-  snoozeBtn.textContent = `Ancora ${cfg.snooze_minutes ?? 15} minuti`;
-  snoozeBtn.disabled = snoozes >= (cfg.max_snoozes ?? 2);
-  $("#leave-popup").hidden = false;
-  const summary = await ensureLeaveSummary();
-  const lines = summary?.lines?.length ? summary.lines
-    : ["Meteo del tragitto non disponibile ora."];
-  $("#leave-lines").innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join("");
-}
-
-function dismissLeave() {
-  const store = leaveStore();
-  store.date = dayKey();
-  store.dismissed = true;
-  if (testMode === "uscita") store.testDismissed = true;
-  saveLeaveStore(store);
-  $("#leave-popup").hidden = true;
-  $("#leave-banner").hidden = true;
-}
-
-$("#leave-go").addEventListener("click", dismissLeave);
-$("#leave-snooze").addEventListener("click", () => {
-  const cfg = config?.leave_reminder ?? {};
-  const store = leaveStore();
-  if (store.date !== dayKey()) { store.date = dayKey(); store.snoozes = 0; }
-  store.snoozes = (store.snoozes ?? 0) + 1;
-  store.nextAt = Date.now() + (cfg.snooze_minutes ?? 15) * 60 * 1000;
-  saveLeaveStore(store);
-  $("#leave-popup").hidden = true;
-});
-function checkLeave(now = new Date()) {
-  if (testMode === "uscita") {
-    if ($("#leave-popup").hidden && !leaveStore().testDismissed) showLeavePopup();
-    return;
-  }
-  const cfg = config?.leave_reminder;
-  if (!cfg?.enabled || !leaveState?.active_today) return;
-  const store = leaveStore();
-  if (store.date === dayKey() && store.dismissed) return;
-  const target = minutesOf(cfg.time ?? "19:00");
-  const current = minutesNow(now);
-  const banner = $("#leave-banner");
-  if (current >= target - (cfg.prewarn_minutes ?? 15) && current < target) {
-    const rain = leaveSummary?.lines?.find((l) => /pioggia|asciutto/i.test(l));
-    banner.textContent = `Alle ${cfg.time} avviso uscita.` + (rain ? ` ${rain}.` : "");
-    banner.hidden = false;
-  } else {
-    banner.hidden = true;
-  }
-  const snoozes = store.date === dayKey() ? (store.snoozes ?? 0) : 0;
-  const nextAt = store.date === dayKey() ? (store.nextAt ?? 0) : 0;
-  if (current >= target && current <= target + 90 &&
-      snoozes <= (cfg.max_snoozes ?? 2) && Date.now() >= nextAt &&
-      $("#leave-popup").hidden) {
-    showLeavePopup();
-  }
-}
-
-/* Standby: dalle 20:00 schermo nero e retroilluminazione al minimo,
+/* Standby casa: dalle 23:30 schermo nero e retroilluminazione al minimo,
    tocco per riaccendere; se e' ancora fascia serale, dopo qualche
    minuto torna in standby da solo. */
 let sleeping = false;
@@ -410,7 +419,7 @@ function inSleepWindow(now = new Date()) {
   const cfg = config?.display_sleep;
   if (!cfg?.enabled) return false;
   const current = minutesNow(now);
-  const start = minutesOf(cfg.start ?? "20:00");
+  const start = minutesOf(cfg.start ?? "23:30");
   const end = minutesOf(cfg.end ?? "07:00");
   return start <= end ? current >= start && current < end
                       : current >= start || current < end;
@@ -445,10 +454,6 @@ $("#sleep-overlay").addEventListener("pointerdown", () => {
 });
 
 function checkSleep(now = new Date()) {
-  if (testMode === "standby") {
-    if (!sleeping && Date.now() > wakeUntil) enterSleep();
-    return;
-  }
   if (!config?.display_sleep?.enabled) return;
   if (inSleepWindow(now)) {
     if (!sleeping && Date.now() > wakeUntil) enterSleep();
@@ -458,7 +463,7 @@ function checkSleep(now = new Date()) {
   }
 }
 
-setInterval(() => { checkLeave(); checkSleep(); }, 20 * 1000);
+setInterval(checkSleep, 20 * 1000);
 
 /* ---------------- Config (impostazioni dal touch) ---------------- */
 const CONFIG_DEFS = [
@@ -467,12 +472,21 @@ const CONFIG_DEFS = [
     options: [["auto", "Automatico"], ["eink", "E-ink"], ["nero", "Nero"]] },
   { key: "display.brightness_percent", label: "Luminosità generale (%)",
     type: "int", step: 10, min: 10, max: 100 },
-  { group: "Ora di uscire" },
-  { key: "leave_reminder.enabled", label: "Avviso di uscita", type: "bool" },
-  { key: "leave_reminder.time", label: "Ora di uscita", type: "time", step: 15 },
-  { key: "leave_reminder.prewarn_minutes", label: "Preavviso (minuti prima)", type: "int", step: 5, min: 0, max: 60 },
-  { key: "leave_reminder.snooze_minutes", label: "Rinvio (minuti)", type: "int", step: 5, min: 5, max: 60 },
-  { key: "leave_reminder.max_snoozes", label: "Rinvii massimi", type: "int", step: 1, min: 0, max: 5 },
+  { group: "Pagine" },
+  { key: "modules.lago_aria", label: "Pagina Lago e aria", type: "bool" },
+  { key: "modules.fine_settimana", label: "Pagina Fine settimana", type: "bool" },
+  { key: "modules.webcam", label: "Pagine Webcam", type: "bool" },
+  { key: "modules.calendario", label: "Pagina Calendario", type: "bool" },
+  { key: "modules.attivita", label: "Pagina Attività", type: "bool" },
+  { group: "Webcam del lago" },
+  { key: "webcams.como", label: "Como da Brunate", type: "bool" },
+  { key: "webcams.sala-comacina", label: "Sala Comacina", type: "bool" },
+  { key: "webcams.lenno", label: "Lenno", type: "bool" },
+  { key: "webcams.tremezzo", label: "Tremezzo", type: "bool" },
+  { key: "webcams.varenna", label: "Varenna", type: "bool" },
+  { key: "webcams.bellano", label: "Bellano", type: "bool" },
+  { key: "webcams.colico", label: "Colico", type: "bool" },
+  { key: "webcams.domaso", label: "Domaso", type: "bool" },
   { group: "Standby serale" },
   { key: "display_sleep.enabled", label: "Standby serale", type: "bool" },
   { key: "display_sleep.start", label: "Inizio standby", type: "time", step: 15 },
@@ -489,7 +503,6 @@ const CONFIG_DEFS = [
   { key: "display.show_italian_holidays", label: "Festività italiane in calendario", type: "bool" },
 ];
 let settings = null;
-let places = {};
 
 function shiftTime(value, deltaMinutes) {
   const [h, m] = String(value || "00:00").split(":").map(Number);
@@ -573,8 +586,10 @@ function renderConfig() {
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
   list.appendChild(checksTitle);
   for (const check of [
-    { path: "/api/check/tomtom", label: "Chiave TomTom (traffico)" },
     { path: "/api/check/weather", label: "Meteo (Open-Meteo)" },
+    { path: "/api/check/air", label: "Aria e pollini (CAMS)" },
+    { path: "/api/check/lake", label: "Livello del lago (ARPA)" },
+    { path: "/api/check/webcam", label: "Webcam del lago (Valtline)" },
     { path: "/api/check/google", label: "Collegamento Google" },
     { path: "/api/check/update", label: "Aggiornamenti dashboard" },
   ]) {
@@ -639,23 +654,6 @@ function renderConfig() {
     row.appendChild(btn);
     list.append(row, result, actionBtn);
   }
-  const placesTitle = document.createElement("h2");
-  placesTitle.className = "config-group"; placesTitle.textContent = "Luoghi";
-  list.appendChild(placesTitle);
-  for (const place of [
-    { which: "from", label: "Partenza (lavoro)" },
-    { which: "to", label: "Arrivo (casa)" },
-    { which: "weather", label: "Meteo home" },
-  ]) {
-    const row = document.createElement("div"); row.className = "config-row";
-    const label = document.createElement("span"); label.className = "config-label";
-    label.textContent = `${place.label}: ${places[place.which] || "—"}`;
-    const btn = document.createElement("button"); btn.type = "button";
-    btn.className = "toggle"; btn.textContent = "Cambia";
-    btn.addEventListener("click", () => openPlaceEditor(place));
-    row.append(label, btn);
-    list.appendChild(row);
-  }
   for (const def of CONFIG_DEFS) {
     if (def.key === "display.theme" || def.key === "display.brightness_percent" || def.group === "Aspetto") continue;
     if (def.group) {
@@ -712,7 +710,6 @@ async function loadSettings() {
     const res = await fetch("/api/settings");
     const data = await res.json();
     settings = data.settings;
-    places = data.places || {};
     if (data.version) {
       $("#config-status").textContent = `Versione ${data.version}`;
     }
@@ -721,28 +718,6 @@ async function loadSettings() {
 }
 loadSettings();
 
-/* Pulsanti ▲▼: scorrono la lista della pagina corrente.
-   Tocco singolo = un passo; tenendo premuto scorre in continuo. */
-function currentScroller() {
-  if (page === 1) return $("#next-days");
-  if (page === 2) return $("#task-list");
-  if (page === 3) return $("#config-list");
-  return null;
-}
-function bindScrollButton(id, delta) {
-  const btn = $(id);
-  let timer = null;
-  const step = () => currentScroller()?.scrollBy({ top: delta, behavior: "smooth" });
-  btn.addEventListener("pointerdown", (e) => {
-    e.preventDefault(); step();
-    timer = setInterval(step, 350);
-  });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) {
-    btn.addEventListener(ev, () => clearInterval(timer));
-  }
-}
-bindScrollButton("#scroll-up", -260);
-bindScrollButton("#scroll-down", 260);
 
 /* Scorrimento trascinando il dito, implementato a mano: sul pannello
    touch Chromium puo' ricevere eventi "mouse" invece che touch, e in
@@ -767,131 +742,3 @@ for (const selector of ["#next-days", "#today-events", "#task-list", "#config-li
   }
 }
 
-/* Cambio luogo: si scrive il nome, il Pi cerca i candidati e
-   l'utente tocca quello giusto (Como, non Comore). */
-let placeWhich = null;
-function showPlaceKeyboard(show) {
-  $("#place-keyboard").style.display = show ? "" : "none";
-  $("#place-results").hidden = show;
-  $("#place-search").textContent = show ? "Cerca" : "Modifica nome";
-}
-function openPlaceEditor(place) {
-  placeWhich = place.which;
-  $("#place-title").textContent = place.label;
-  $("#place-input").value = places[place.which] || "";
-  $("#place-result").textContent = "";
-  $("#place-results").innerHTML = "";
-  showPlaceKeyboard(true);
-  $("#place-editor").hidden = false;
-  // Niente focus automatico: in kiosk la tastiera di sistema non
-  // compare per un focus da codice. Sotto c'e' la tastiera propria.
-}
-$("#place-cancel").addEventListener("click", () => { $("#place-editor").hidden = true; });
-async function savePlace(place) {
-  $("#place-result").textContent = "Salvo…";
-  try {
-    const res = await fetch("/api/settings/place", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ which: placeWhich, place }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Salvataggio non riuscito");
-    $("#place-result").textContent = `✓ Salvato: ${data.place.name}`;
-    await loadSettings();
-    loadState();
-    setTimeout(() => { $("#place-editor").hidden = true; }, 900);
-  } catch (err) {
-    $("#place-result").textContent = `✗ ${err.message}`;
-  }
-}
-$("#place-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!$("#place-results").hidden) { showPlaceKeyboard(true); return; }
-  const name = $("#place-input").value.trim();
-  if (!name) return;
-  $("#place-result").textContent = "Cerco…";
-  try {
-    const res = await fetch("/api/settings/place/search", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Ricerca non riuscita");
-    const box = $("#place-results");
-    box.innerHTML = "";
-    for (const candidate of data.candidates) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "place-result-btn";
-      btn.textContent = candidate.name;
-      btn.addEventListener("click", () => savePlace(candidate));
-      box.appendChild(btn);
-    }
-    $("#place-result").textContent = "Tocca il luogo giusto:";
-    showPlaceKeyboard(false);
-  } catch (err) {
-    $("#place-result").textContent = `✗ ${err.message}`;
-  }
-});
-
-
-/* Tastiera a schermo per il cambio luogo: sul pannello touch la
-   tastiera di sistema in modalita' kiosk non compare in modo
-   affidabile, quindi la dashboard porta la sua. */
-(function buildPlaceKeyboard() {
-  const rows = [
-    "1234567890",
-    "QWERTYUIOP",
-    "ASDFGHJKL",
-    "ZXCVBNM",
-    "ÀÈÉÌÒÙ'-",
-  ];
-  const keyboard = $("#place-keyboard");
-  const input = $("#place-input");
-  const insert = (text) => {
-    const start = input.selectionStart ?? input.value.length;
-    const end = input.selectionEnd ?? input.value.length;
-    input.value = (input.value.slice(0, start) + text +
-                   input.value.slice(end)).slice(0, 80);
-    const pos = Math.min(start + text.length, input.value.length);
-    input.focus();
-    input.setSelectionRange(pos, pos);
-  };
-  const makeKey = (label, action, className = "") => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "place-key " + className;
-    btn.textContent = label;
-    btn.setAttribute("aria-label", label === "⌫" ? "Cancella" : label);
-    btn.addEventListener("pointerdown", (e) => e.preventDefault());
-    btn.addEventListener("click", action);
-    return btn;
-  };
-  for (const row of rows) {
-    const div = document.createElement("div");
-    div.className = "place-key-row";
-    for (const ch of row) div.appendChild(makeKey(ch, () => insert(ch)));
-    keyboard.appendChild(div);
-  }
-  const bottom = document.createElement("div");
-  bottom.className = "place-key-row";
-  bottom.append(
-    makeKey("Spazio", () => insert(" "), "wide"),
-    makeKey("⌫", () => {
-      const start = input.selectionStart ?? input.value.length;
-      const end = input.selectionEnd ?? input.value.length;
-      if (start !== end) {
-        input.value = input.value.slice(0, start) + input.value.slice(end);
-        input.focus(); input.setSelectionRange(start, start);
-      } else if (start > 0) {
-        input.value = input.value.slice(0, start - 1) + input.value.slice(start);
-        input.focus(); input.setSelectionRange(start - 1, start - 1);
-      }
-    }, "wide"),
-    makeKey("Cancella tutto", () => { input.value = ""; input.focus(); }, "wide"),
-  );
-  keyboard.appendChild(bottom);
-  if (testMode === "luogo") {
-    openPlaceEditor({ which: "from", label: "Partenza (lavoro)" });
-  }
-})();
