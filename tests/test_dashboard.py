@@ -238,7 +238,7 @@ class HomeTests(unittest.TestCase):
         for rel in ("app/server.py", "app/config.py", "app/home_data.py",
                     "static/app.js", "static/index.html"):
             text = (root / rel).read_text(encoding="utf-8").lower()
-            for banned in ("tomtom", "pihole", "pi-hole", "ip neigh", "ping -c",
+            for banned in ("traffico", "pihole", "pi-hole", "ip neigh", "ping -c",
                            "leave_reminder", "ora di uscire"):
                 self.assertNotIn(banned, text, f"{banned} in {rel}")
 
@@ -350,3 +350,23 @@ class ConnectivityTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         svc2 = ConnectivityService(probe=lambda: (_ for _ in ()).throw(OSError()))
         self.assertEqual(svc2.online(), {"online": False})
+
+
+class BackupAndPictureTests(unittest.TestCase):
+    def test_backup_excludes_secrets_and_coordinates(self):
+        from app.config import sanitized_backup
+        cfg = {"display": {"theme": "nero"},
+               "leave_reminder": {"chiave_api": "SEGRETO",
+                                  "to": {"name": "Casa", "latitude": 1, "longitude": 2}},
+               "google": {"token_path": "/x"}}
+        text = str(sanitized_backup(cfg))
+        self.assertNotIn("SEGRETO", text)
+        self.assertNotIn("latitude", text)
+
+    def test_picture_mode_default_off_and_editable(self):
+        cfg = copy.deepcopy(DEFAULT_CONFIG)
+        self.assertFalse(cfg["display"]["picture_mode"]["enabled"])
+        apply_settings(cfg, {"display.picture_mode.enabled": True,
+                             "display.picture_mode.start": "20:30"})
+        self.assertTrue(cfg["display"]["picture_mode"]["enabled"])
+        self.assertEqual(cfg["display"]["picture_mode"]["start"], "20:30")

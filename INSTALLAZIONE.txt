@@ -452,3 +452,22 @@ webcam Valtline. Nessuna scansione della rete di casa.
 
 AVVIO MANUALE
 Niente avvio automatico al login o all'accensione: apri il collegamento sul desktop della dashboard che vuoi usare. Il backend parte in quel momento.
+
+SALVATAGGIO IMPOSTAZIONI (BACKUP)
+In Config, sezione "Salvataggio impostazioni":
+- "Salva configurazione" scrive il backup sul Raspberry, nella cartella
+  personale, file backup-dashboard-home.json, con una copia interna per
+  il ripristino. Il download dal browser kiosk non e' pratico senza
+  tastiera: per questo il file resta sul Pi, col percorso dichiarato.
+- "Ripristina" ricarica l'ultimo backup salvato.
+Il backup NON contiene chiavi ne' coordinate precise: al ripristino
+vanno reinserite. NON va mai messo su GitHub o repository pubblici:
+contiene le tue impostazioni personali. Al massimo, in futuro, un
+repository privato separato, solo se lo decidi tu.
+
+MODALITA QUADRO SERALE
+In Config, sezione "Modalita quadro serale" (disabilitata di default):
+attivala e imposta ora di inizio, ora di fine e luminosita con i tasti
++ e -. Nell'orario scelto le pagine e le webcam girano lente a
+luminosita bassa; a fine orario la dashboard va in standby e si
+riaccende toccandola. Per disabilitarla, spegni l'interruttore.

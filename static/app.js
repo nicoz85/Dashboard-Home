@@ -14,8 +14,10 @@ let webcamCount = 0;
 let webcamPaused = false;
 let webcamTimer = null;
 let webcamRender = null;
+let pictureActive = false;
 function webcamSeconds() {
-  return Math.min(120, Math.max(5, config?.display?.auto_slide_seconds ?? 15));
+  const base = Math.min(120, Math.max(5, config?.display?.auto_slide_seconds ?? 15));
+  return pictureActive ? Math.max(20, base) : base;
 }
 function scheduleWebcamCarousel() {
   clearTimeout(webcamTimer);
@@ -229,8 +231,9 @@ function autoSlideBlocked() {
 }
 function scheduleAutoSlide() {
   clearTimeout(autoSlideTimer);
-  if (!config?.display?.auto_slide_enabled) return;
-  const base = Math.min(120, Math.max(5, config.display.auto_slide_seconds ?? 15));
+  if (!config?.display?.auto_slide_enabled && !pictureActive) return;
+  const raw = Math.min(120, Math.max(5, config.display.auto_slide_seconds ?? 15));
+  const base = pictureActive ? Math.max(20, raw) : raw;
   const seconds = HASHES[page] === "#webcam"
     ? base * Math.max(1, webcamCount) : base;
   autoSlideTimer = setTimeout(() => {
@@ -320,13 +323,13 @@ function renderWeather(weather) {
   }
   $("#weather-temp").textContent = `${Math.round(weather.temperature)}°`;
   $("#weather-label").textContent = weather.label;
+  const sunEl = $("#home-sun");
+  if (sunEl) sunEl.textContent = `alba ${weather.sunrise || "—"} · tramonto ${weather.sunset || "—"}`;
   const parts = [];
   if (weather.today_min != null && weather.today_max != null)
     parts.push(`min ${Math.round(weather.today_min)}° · max ${Math.round(weather.today_max)}°`);
   if (weather.rain_probability_today != null) parts.push(`pioggia ${weather.rain_probability_today}%`);
-  if (weather.sunrise) parts.push(`alba ${weather.sunrise}`);
-  if (weather.sunset) parts.push(`tramonto ${weather.sunset}`);
-  if (weather.stale) parts.push("dato non aggiornato");
+  if (weather.stale) parts.push(weather.fetched_at ? "dati salvati delle " + timeFmt.format(new Date(weather.fetched_at)) : "dati salvati");
   $("#weather-detail").textContent = parts.join("   ·   ");
   $("#weather-source").textContent = "Fonte: Open-Meteo" +
     (weather.fetched_at ? " · aggiornato alle " + timeFmt.format(new Date(weather.fetched_at)) : "") +
@@ -502,7 +505,6 @@ async function loadState() {
     config = state.config;
     setFormatters(config.timezone); lastMinute = ""; tickClock();
     $("#home-place").textContent = config.location_name + " · casa";
-    $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
     renderWeather(state.weather);
     renderLakeAir(state);
     renderHomeLakeAir(state);
@@ -515,8 +517,8 @@ async function loadState() {
     restartAutoHome();
     scheduleAutoSlide();
     checkSleep();
+    checkPictureMode();
   } catch {
-    $("#status").textContent = "offline";
   }
 }
 loadState();
@@ -603,6 +605,47 @@ function checkSleep(now = new Date()) {
 }
 
 setInterval(checkSleep, 20 * 1000);
+/* Modalita quadro serale: pagine e webcam girano lente a luminosita
+   bassa nell'orario impostato; a fine orario standby, tocco per
+   riaccendere. Disabilitata finche' non la si attiva in Config. */
+let pictureEndedFor = "";
+async function setBrightness(percent) {
+  try {
+    await fetch("/api/display", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set", percent }) });
+  } catch { /* anteprima PC */ }
+}
+function inPictureWindow(now = new Date()) {
+  const cfg = config?.display?.picture_mode;
+  if (!cfg?.enabled) return false;
+  const current = now.getHours() * 60 + now.getMinutes();
+  const start = minutesOf(cfg.start ?? "20:00"), end = minutesOf(cfg.end ?? "23:30");
+  return start <= end ? current >= start && current < end
+                      : current >= start || current < end;
+}
+function checkPictureMode(now = new Date()) {
+  const cfg = config?.display?.picture_mode;
+  const active = inPictureWindow(now) && !sleeping;
+  if (active && !pictureActive) {
+    pictureActive = true;
+    setBrightness(cfg.brightness_percent ?? 30);
+    scheduleAutoSlide(); scheduleWebcamCarousel();
+  } else if (!active && pictureActive) {
+    pictureActive = false;
+    setBrightness(config?.display?.brightness_percent ?? 100);
+    scheduleAutoSlide();
+    // Fine orario quadro: standby, risveglio a tocco.
+    const stamp = now.toDateString();
+    if (cfg?.enabled && pictureEndedFor !== stamp && !sleeping) {
+      pictureEndedFor = stamp;
+      wakeUntil = 0;
+      enterSleep();
+    }
+  }
+}
+setInterval(checkPictureMode, 20 * 1000);
+
 
 /* ---------------- Config (impostazioni dal touch) ---------------- */
 const CONFIG_DEFS = [
@@ -614,6 +657,11 @@ const CONFIG_DEFS = [
   { key: "display.auto_slide_enabled", label: "Scorrimento automatico pagine", type: "bool" },
   { key: "display.auto_slide_seconds", label: "Tempo di transizione (secondi)",
     type: "int", step: 5, min: 5, max: 120 },
+  { group: "Modalità quadro serale" },
+  { key: "display.picture_mode.enabled", label: "Modalità quadro", type: "bool" },
+  { key: "display.picture_mode.start", label: "Inizio modalità quadro", type: "time", step: 15 },
+  { key: "display.picture_mode.end", label: "Fine modalità quadro (standby)", type: "time", step: 15 },
+  { key: "display.picture_mode.brightness_percent", label: "Luminosità quadro (%)", type: "int", step: 10, min: 10, max: 80 },
   { group: "Pagine" },
   { key: "modules.lago_aria", label: "Pagina Lago e aria", type: "bool" },
   { key: "modules.fine_settimana", label: "Pagina Fine settimana", type: "bool" },
@@ -757,6 +805,33 @@ function renderConfig() {
     secsRow.append(secsMinus, secsVal, secsPlus);
     list.appendChild(secsRow);
   }
+
+  const backupTitle = document.createElement("h2");
+  backupTitle.className = "config-group"; backupTitle.textContent = "Salvataggio impostazioni";
+  list.appendChild(backupTitle);
+  const backupNote = document.createElement("div");
+  backupNote.className = "config-check-result";
+  backupNote.textContent = "Il backup resta solo su questo Raspberry, senza chiavi né coordinate precise: la chiave, se presente, andrà reinserita. Non va mai messo su GitHub o repository pubblici.";
+  list.appendChild(backupNote);
+  const backupRow = document.createElement("div"); backupRow.className = "config-row";
+  const backupLabel = document.createElement("span"); backupLabel.className = "config-label";
+  backupLabel.textContent = "Configurazione"; backupRow.appendChild(backupLabel);
+  const backupResult = document.createElement("div"); backupResult.className = "config-check-result";
+  for (const [label, path] of [["Salva configurazione", "/api/backup/save"], ["Ripristina", "/api/backup/restore"]]) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "toggle";
+    b.textContent = label;
+    b.addEventListener("click", async () => {
+      b.disabled = true; backupResult.textContent = "Un momento…";
+      try {
+        const data = await (await fetch(path, { method: "POST" })).json();
+        backupResult.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+        if (data.ok && path.endsWith("restore")) { await loadSettings(); loadState(); }
+      } catch { backupResult.textContent = "✗ Operazione non riuscita: dashboard non raggiungibile."; }
+      b.disabled = false;
+    });
+    backupRow.appendChild(b);
+  }
+  list.append(backupRow, backupResult);
   const checksTitle = document.createElement("h2");
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
   list.appendChild(checksTitle);

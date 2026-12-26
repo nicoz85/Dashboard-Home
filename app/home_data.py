@@ -2,7 +2,7 @@
 
 Ispirato a Lario-Wall, adattato al pannello touch piccolo:
 livello del lago ARPA, aria/pollini/UV CAMS, webcam Valtline a scatti.
-Niente rete domestica, niente scansioni, niente traffico.
+Niente rete domestica, niente scansioni, niente viabilità.
 """
 from __future__ import annotations
 

@@ -24,6 +24,9 @@ DEFAULT_CONFIG = {
         # Scorrimento automatico pagine e tempo di transizione.
         "auto_slide_enabled": False,
         "auto_slide_seconds": 15,
+        # Modalita quadro serale: disabilitata finche' Nico non la attiva.
+        "picture_mode": {"enabled": False, "start": "20:00",
+                         "end": "23:30", "brightness_percent": 30},
         "auto_home_seconds": 120,
         "show_italian_holidays": True,
         # Festività locali aggiuntive (santi patroni). Per Nico: Como e Milano.
@@ -128,6 +131,10 @@ EDITABLE_SETTINGS = {
     "display.brightness_percent": ("int", 10, 100),
     "display.auto_slide_enabled": ("bool", None, None),
     "display.auto_slide_seconds": ("int", 5, 120),
+    "display.picture_mode.enabled": ("bool", None, None),
+    "display.picture_mode.start": ("time", None, None),
+    "display.picture_mode.end": ("time", None, None),
+    "display.picture_mode.brightness_percent": ("int", 10, 80),
     "display.auto_home_seconds": ("int", 0, 600),
     "display.show_italian_holidays": ("bool", None, None),
 }
@@ -233,3 +240,26 @@ def save_local_config(config: dict, path: str | Path | None = None) -> Path:
             pass
         raise
     return config_path
+
+
+# --- Backup configurazione (solo locale, mai su GitHub) -------------------
+_SECRET_KEYS = {"chiave_api", "api_key", "token", "password", "secret",
+                "credentials_path", "token_path", "latitude", "longitude"}
+
+def sanitized_backup(config: dict) -> dict:
+    """Copia per backup senza segreti né coordinate precise.
+
+    La chiave e le coordinate dei luoghi NON entrano nel backup:
+    al ripristino vanno reinserite. Il file resta solo sul dispositivo.
+    """
+    def clean(node):
+        if isinstance(node, dict):
+            return {k: clean(v) for k, v in node.items()
+                    if k not in _SECRET_KEYS}
+        if isinstance(node, list):
+            return [clean(v) for v in node]
+        return copy.deepcopy(node)
+    backup = clean(config)
+    backup.pop("google", None)
+    return {"tipo": "backup-configurazione-dashboard", "versione": 1,
+            "configurazione": backup}
