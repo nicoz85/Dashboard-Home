@@ -46,8 +46,11 @@ DEFAULT_CONFIG = {
         "lago_aria": True,
         "fine_settimana": True,
         "webcam": True,
+        "cielo": True,
         "calendario": True,
-        "attivita": True,
+        # Attivita spenta di default: libera spazio nella barra pagine;
+        # riattivabile da Config, dati conservati.
+        "attivita": False,
     },
     # Webcam Valtline selezionate (scatti, non video).
     "webcams": {
@@ -89,12 +92,22 @@ def load_config(path: str | Path | None = None) -> dict:
     """Carica config.json se presente; altrimenti usa i default sicuri."""
     config_path = Path(path).expanduser() if path else PROJECT_ROOT / "config.json"
     if not config_path.exists():
-        return copy.deepcopy(DEFAULT_CONFIG)
+        cfg = copy.deepcopy(DEFAULT_CONFIG)
+        cfg["_migrations"] = {"attivita_off_2026": True}
+        return cfg
     with config_path.open(encoding="utf-8") as handle:
         user_config = json.load(handle)
     if not isinstance(user_config, dict):
         raise ValueError(f"La configurazione in {config_path} deve essere un oggetto JSON")
-    return deep_merge(DEFAULT_CONFIG, user_config)
+    merged = deep_merge(DEFAULT_CONFIG, user_config)
+    # Migrazione una tantum (2026-12-26): Attivita spenta anche se la
+    # config esistente l'aveva attiva; il marcatore evita di rispegnerla
+    # se Nico la riattiva da Config.
+    migrations = merged.setdefault("_migrations", {})
+    if not migrations.get("attivita_off_2026"):
+        merged.setdefault("modules", {})["attivita"] = False
+        migrations["attivita_off_2026"] = True
+    return merged
 
 
 def public_config(config: dict) -> dict:

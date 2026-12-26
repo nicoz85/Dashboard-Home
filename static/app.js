@@ -8,7 +8,7 @@ let HASHES = ["#home"];
 let page = 0;
 const initialHash = location.hash;
 const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Weekend",
-  webcam:"Webcam", calendario:"Calendario", attivita:"Attività", config:"Config"};
+  webcam:"Webcam", cielo:"Cielo", calendario:"Calendario", attivita:"Attività", config:"Config"};
 let webcamIndex = 0;
 let webcamCount = 0;
 let webcamPaused = false;
@@ -80,7 +80,7 @@ function buildPages(modules, webcams) {
   } else {
     webcamRender = null;
   }
-  const order = ["home","lago_aria","fine_settimana","webcam","calendario","attivita","config"];
+  const order = ["home","lago_aria","fine_settimana","webcam","cielo","calendario","attivita","config"];
   const pages = [];
   for (const view of order) {
     if (view === "webcam") { pages.push(...holder.children); continue; }
@@ -434,6 +434,42 @@ function renderHomeLakeAir(state) {
   }
 }
 
+
+function renderSky(sky) {
+  if (!sky) return;
+  const m = sky.moon || {};
+  // Disegno Luna in SVG: cerchio con terminatore secondo la fase.
+  const f = m.fraction ?? 0;
+  const rx = Math.abs(Math.cos(2 * Math.PI * f)) * 46;
+  const litRight = f < 0.5;
+  const sweep = (f < 0.25 || (f > 0.5 && f < 0.75)) ? 0 : 1;
+  $("#moon-art").innerHTML =
+    `<svg viewBox="0 0 100 100" class="moon-svg" role="img" aria-label="${esc(m.phase || "Luna")}">` +
+    `<circle cx="50" cy="50" r="46" class="moon-dark"/>` +
+    `<path class="moon-lit" d="M 50 4 A 46 46 0 0 ${litRight ? 1 : 0} 50 96 ` +
+    `A ${rx.toFixed(1)} 46 0 0 ${sweep} 50 4 Z"/></svg>`;
+  $("#moon-phase").textContent = `${m.phase || "—"} · ${m.illumination_percent ?? "—"}% illuminata`;
+  $("#moon-detail").textContent =
+    `sorge ${m.rise || "—"} · cala ${m.set || "—"}`;
+  const planets = sky.planets || [];
+  $("#sky-planets").innerHTML = planets.length
+    ? planets.map(p => `<div><strong>${esc(p.name)}</strong> a ${esc(p.direction)}, ${esc(p.height)}</div>`).join("") +
+      `<div class="small">alle ${esc(sky.planets_at || "")} circa</div>`
+    : "Nessun pianeta ben visibile stasera dopo il tramonto.";
+  const iss = sky.iss || {};
+  $("#sky-iss").textContent = !iss.available
+    ? (iss.message || "Passaggi non disponibili ora.")
+    : iss.time
+      ? `Prossimo passaggio visibile: ${iss.date} alle ${iss.time}, verso ${iss.direction}, altezza massima ${iss.max_altitude_deg}°` +
+        (iss.stale ? " · ultimo dato salvato" : "")
+      : (iss.message || "Nessun passaggio ben visibile nelle prossime notti.");
+  const sh = sky.shower || {};
+  $("#sky-shower").textContent = sh.name
+    ? `${sh.name}: picco il ${sh.peak}` +
+      (sh.days === 0 ? ", stanotte" : sh.days === 1 ? ", domani" : `, tra ${sh.days} giorni`)
+    : "—";
+}
+
 function renderCalendar(calendar) {
   lastCalendar = calendar;
   const calendars = calendarList(calendar);
@@ -509,6 +545,7 @@ async function loadState() {
     renderLakeAir(state);
     renderHomeLakeAir(state);
     renderWeekend(state.weather);
+    renderSky(state.sky);
     buildPages(config.modules || {}, state.webcams || []);
     scheduleWebcamCarousel();
     renderCalendar(state.calendar);
@@ -666,6 +703,7 @@ const CONFIG_DEFS = [
   { key: "modules.lago_aria", label: "Pagina Lago e aria", type: "bool" },
   { key: "modules.fine_settimana", label: "Pagina Fine settimana", type: "bool" },
   { key: "modules.webcam", label: "Pagina Webcam", type: "bool" },
+  { key: "modules.cielo", label: "Pagina Cielo di stasera", type: "bool" },
   { key: "modules.calendario", label: "Pagina Calendario", type: "bool" },
   { key: "modules.attivita", label: "Pagina Attività", type: "bool" },
   { group: "Webcam del lago" },

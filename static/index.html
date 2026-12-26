@@ -76,6 +76,33 @@
            una per ogni webcam selezionata in Config. -->
       <div id="webcam-pages"></div>
 
+      <section class="page" data-view="cielo" aria-label="Cielo di stasera">
+        <header class="page-head"><h1>Cielo di stasera</h1><span class="muted small">Como</span></header>
+        <div class="sky-grid">
+          <div class="big-block sky-moon">
+            <h2>Luna</h2>
+            <div id="moon-art" aria-hidden="true"></div>
+            <div id="moon-phase" class="home-value">Caricamento…</div>
+            <div id="moon-detail" class="muted"></div>
+          </div>
+          <div class="sky-side">
+            <section class="block">
+              <h2>Pianeti dopo il tramonto</h2>
+              <div id="sky-planets" class="muted">Caricamento…</div>
+            </section>
+            <section class="block">
+              <h2>Stazione Spaziale</h2>
+              <div id="sky-iss" class="muted">Caricamento…</div>
+            </section>
+            <section class="block">
+              <h2>Stelle cadenti</h2>
+              <div id="sky-shower" class="muted">Caricamento…</div>
+            </section>
+          </div>
+        </div>
+        <div class="source-line">Calcoli locali, precisione indicativa da dashboard · dati orbitali CelesTrak</div>
+      </section>
+
       <section class="page" data-view="calendario" aria-label="Calendario">
         <header class="page-head">
           <h1>Calendario</h1>

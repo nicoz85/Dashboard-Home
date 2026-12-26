@@ -401,3 +401,11 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .webcam-meta span { font-size: 12px; color: var(--muted); letter-spacing: .03em; }
 .webcam-bar .webcam-switch { margin-top: 0; margin-left: auto; }
 .webcam-bar .webcam-switch button { font-size: 14px; padding: 7px 12px; }
+
+.sky-grid { flex: 1; display: grid; grid-template-columns: 1fr 1.2fr; gap: 40px; align-items: center; min-height: 0; }
+.sky-moon { text-align: center; }
+.moon-svg { width: 150px; height: 150px; }
+.moon-dark { fill: none; stroke: currentColor; stroke-width: 2; opacity: .45; }
+.moon-lit { fill: currentColor; opacity: .85; }
+.sky-side { display: grid; gap: 18px; }
+.sky-side .block h2 { margin-bottom: 6px; }

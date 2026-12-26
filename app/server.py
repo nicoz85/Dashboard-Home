@@ -31,6 +31,7 @@ from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
 from app.display import DisplayControl
 from app.holidays import italian_holidays
 from app.home_data import HomeDataService
+from app.sky import SkyService
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.weather import WeatherService
@@ -46,6 +47,7 @@ class Dashboard:
         self.weather = WeatherService(config)
         self.connectivity = ConnectivityService()
         self.home = HomeDataService(config)
+        self.sky = SkyService(config)
         self.data_dir = data_dir
         self.display = DisplayControl(data_dir)
 
@@ -208,6 +210,7 @@ class Dashboard:
             "air": self.home.air(),
             "lake": self.home.lake(),
             "webcams": self.home.webcams(),
+            "sky": self.sky.sky(),
             "google": google_status(self.config),
         }
 

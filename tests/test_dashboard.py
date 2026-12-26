@@ -217,7 +217,8 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn("leave_reminder", DEFAULT_CONFIG)
         self.assertEqual(DEFAULT_CONFIG["display"]["night_mode"]["start"], "22:30")
         self.assertEqual(DEFAULT_CONFIG["display_sleep"]["start"], "23:30")
-        self.assertTrue(all(DEFAULT_CONFIG["modules"].values()))
+        self.assertTrue(all(v for k, v in DEFAULT_CONFIG["modules"].items() if k != "attivita"))
+        self.assertFalse(DEFAULT_CONFIG["modules"]["attivita"])
         selected = [k for k, v in DEFAULT_CONFIG["webcams"].items() if v]
         self.assertEqual(selected, ["como", "sala-comacina", "tremezzo"])
         self.assertEqual(len(WEBCAMS), 8)
@@ -370,3 +371,57 @@ class BackupAndPictureTests(unittest.TestCase):
                              "display.picture_mode.start": "20:30"})
         self.assertTrue(cfg["display"]["picture_mode"]["enabled"])
         self.assertEqual(cfg["display"]["picture_mode"]["start"], "20:30")
+
+
+class SkyTests(unittest.TestCase):
+    def test_moon_known_full_moon(self):
+        from datetime import datetime, timezone
+        from app.sky import moon
+        # Luna piena nota: 25 gennaio 2024.
+        m = moon(datetime(2024, 1, 25, 18, 0, tzinfo=timezone.utc))
+        self.assertGreater(m["illumination_percent"], 95)
+        self.assertEqual(m["phase"], "Luna piena")
+
+    def test_next_shower(self):
+        from datetime import date
+        from app.sky import next_shower
+        sh = next_shower(date(2026, 12, 26))
+        self.assertEqual(sh["name"], "Quadrantidi")
+        self.assertEqual(sh["days"], 8)
+
+    def test_planets_smoke_and_tle_parser(self):
+        from datetime import datetime, timezone
+        from app.sky import parse_tle, planets
+        result = planets(datetime(2026, 12, 26, 21, 0,
+                                  tzinfo=timezone.utc))
+        self.assertIsInstance(result, list)
+        for p in result:
+            self.assertIn(p["direction"],
+                          ["nord", "nord-est", "est", "sud-est", "sud",
+                           "sud-ovest", "ovest", "nord-ovest"])
+        tle = parse_tle(
+            "ISS (ZARYA)\n"
+            "1 25544U 98067A   26360.50000000  .00016717  00000-0  "
+            "10270-3 0  9000\n"
+            "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 "
+            "15.49560532    10\n")
+        self.assertAlmostEqual(tle["inclination"], 51.64)
+        self.assertAlmostEqual(tle["mean_motion"], 15.49560532)
+
+    def test_attivita_off_by_default_and_migration(self):
+        import json as _json
+        import tempfile
+        from pathlib import Path as _P
+        from app.config import load_config
+        self.assertFalse(DEFAULT_CONFIG["modules"]["attivita"])
+        self.assertTrue(DEFAULT_CONFIG["modules"]["cielo"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _P(tmp) / "config.json"
+            path.write_text(_json.dumps(
+                {"modules": {"attivita": True}}), encoding="utf-8")
+            cfg = load_config(path)
+            self.assertFalse(cfg["modules"]["attivita"])
+            # Riattivata da Config e salvata col marcatore: resta attiva.
+            cfg["modules"]["attivita"] = True
+            path.write_text(_json.dumps(cfg), encoding="utf-8")
+            self.assertTrue(load_config(path)["modules"]["attivita"])

@@ -252,9 +252,15 @@ Pagine, si cambia con swipe o toccando la navigazione in basso:
 - FINE SETTIMANA: sabato e domenica a Como e prossimi giorni in breve.
 - WEBCAM: scatti Valtline del lago, una pagina piena per ogni webcam
   selezionata in Config. Solo fotografie, niente video.
+- CIELO DI STASERA: Luna (fase, sorge/cala), pianeti dopo il
+  tramonto, prossimo passaggio visibile della Stazione Spaziale e
+  prossimo sciame di stelle cadenti. Calcoli locali e dati orbitali
+  gratuiti CelesTrak, nessuna chiave, precisione indicativa.
 - CALENDARIO: agenda e festivita' italiane, Sant'Abbondio e
   Sant'Ambrogio compresi. Google non ancora collegato: lo dichiara.
-- ATTIVITA: lista da fare locale, dal touch.
+- ATTIVITA: lista da fare locale, dal touch. Spenta di default per
+  lasciare spazio nella barra pagine: si riattiva in Config, Pagine,
+  e le attivita' salvate non si perdono.
 - CONFIG: pagine e webcam attive, sfondo Automatico/E-ink/Nero,
   luminosita', attenuazione e standby, verifiche delle fonti,
   versione, aggiornamento e uscita al desktop.
