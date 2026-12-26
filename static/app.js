@@ -7,7 +7,7 @@ let navButtons = [];
 let HASHES = ["#home"];
 let page = 0;
 const initialHash = location.hash;
-const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Weekend",
+const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Meteo",
   webcam:"Webcam", cielo:"Cielo", calendario:"Calendario", attivita:"Attività", config:"Config"};
 let webcamIndex = 0;
 let webcamCount = 0;
@@ -329,6 +329,8 @@ function renderWeather(weather) {
   if (weather.today_min != null && weather.today_max != null)
     parts.push(`min ${Math.round(weather.today_min)}° · max ${Math.round(weather.today_max)}°`);
   if (weather.rain_probability_today != null) parts.push(`pioggia ${weather.rain_probability_today}%`);
+  if (weather.humidity != null) parts.push(`umidità ${Math.round(weather.humidity)}%`);
+  if (weather.wind_kmh != null) parts.push(`vento ${Math.round(weather.wind_kmh)} km/h`);
   if (weather.stale) parts.push(weather.fetched_at ? "dati salvati delle " + timeFmt.format(new Date(weather.fetched_at)) : "dati salvati");
   $("#weather-detail").textContent = parts.join("   ·   ");
   $("#weather-source").textContent = "Fonte: Open-Meteo" +
@@ -366,21 +368,34 @@ function renderLakeAir(state) {
   }
 }
 function renderWeekend(weather) {
-  const days = weather?.days || [];
-  const byWeekday = {};
-  for (const d of days) {
-    const wd = new Date(d.date + "T12:00:00").getDay();
-    if ((wd === 6 || wd === 0) && !byWeekday[wd]) byWeekday[wd] = d;
+  const days = (weather?.days || []).slice(0, 7);
+  const todayEl = $("#meteo-today"), daysEl = $("#meteo-days");
+  if (!todayEl || !daysEl) return;
+  if (!weather?.available || !days.length) {
+    todayEl.innerHTML = `<p class="empty">Previsione non disponibile ora. Riprovo da solo.</p>`;
+    daysEl.innerHTML = "";
+  } else {
+    const t = days[0];
+    todayEl.innerHTML =
+      `<h2>Oggi</h2><div class="meteo-temp">${Math.round(weather.temperature)}°</div>` +
+      `<div class="meteo-cond">${esc(weather.label)}</div>` +
+      `<div class="muted">min ${Math.round(t.min)}° · max ${Math.round(t.max)}°</div>` +
+      `<div class="muted">pioggia ${t.rain_probability ?? "—"}%` +
+      (weather.humidity != null ? ` · umidità ${Math.round(weather.humidity)}%` : "") + `</div>`;
+    const names = ["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
+    daysEl.innerHTML = days.map((d, i) => {
+      const date = new Date(d.date + "T12:00:00");
+      const wd = date.getDay();
+      const name = i === 0 ? "Oggi" : i === 1 ? "Domani" : names[wd];
+      const cls = (wd === 6 || wd === 0) ? " meteo-row weekend" : " meteo-row";
+      return `<div class="${cls}"><span class="meteo-day">${name}</span>` +
+        `<span class="meteo-label">${esc(d.label)}</span>` +
+        `<span class="meteo-minmax">${Math.round(d.min)}–${Math.round(d.max)}°</span>` +
+        `<span class="meteo-rain">pioggia ${d.rain_probability ?? "—"}%</span></div>`;
+    }).join("");
   }
-  const card = (title, d) => d
-    ? `<div class="weekend-card"><h2>${title}</h2><div class="weekend-temp">${Math.round(d.max)}°</div>` +
-      `<div>${esc(d.label)}</div><div class="muted">min ${Math.round(d.min)}° · pioggia ${d.rain_probability ?? "—"}%</div>` +
-      `<div class="muted">alba ${d.sunrise || "—"} · tramonto ${d.sunset || "—"}</div></div>`
-    : `<div class="weekend-card"><h2>${title}</h2><p class="empty">Previsione non ancora disponibile.</p></div>`;
-  $("#weekend-grid").innerHTML = card("Sabato", byWeekday[6]) + card("Domenica", byWeekday[0]);
-  $("#next-days-weather").innerHTML = days.slice(0, 5).map(d =>
-    `<span>${esc(shortDayFmt.format(new Date(d.date + "T12:00:00")))} ${Math.round(d.min)}–${Math.round(d.max)}°</span>`).join("");
   $("#weekend-source").textContent = "Fonte: Open-Meteo · Como" +
+    (weather?.fetched_at ? " · aggiornato alle " + timeFmt.format(new Date(weather.fetched_at)) : "") +
     (weather?.stale ? " · ultimo dato salvato" : "");
 }
 
@@ -701,7 +716,7 @@ const CONFIG_DEFS = [
   { key: "display.picture_mode.brightness_percent", label: "Luminosità quadro (%)", type: "int", step: 10, min: 10, max: 80 },
   { group: "Pagine" },
   { key: "modules.lago_aria", label: "Pagina Lago e aria", type: "bool" },
-  { key: "modules.fine_settimana", label: "Pagina Fine settimana", type: "bool" },
+  { key: "modules.fine_settimana", label: "Pagina Meteo", type: "bool" },
   { key: "modules.webcam", label: "Pagina Webcam", type: "bool" },
   { key: "modules.cielo", label: "Pagina Cielo di stasera", type: "bool" },
   { key: "modules.calendario", label: "Pagina Calendario", type: "bool" },

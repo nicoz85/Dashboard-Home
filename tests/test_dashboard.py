@@ -425,3 +425,22 @@ class SkyTests(unittest.TestCase):
             cfg["modules"]["attivita"] = True
             path.write_text(_json.dumps(cfg), encoding="utf-8")
             self.assertTrue(load_config(path)["modules"]["attivita"])
+
+class MeteoPageTests(unittest.TestCase):
+    def test_humidity_parsed_and_meteo_labels(self):
+        from app.weather import parse_open_meteo
+        payload = {"current": {"temperature_2m": 8.4, "relative_humidity_2m": 72,
+                               "weather_code": 2, "time": "2026-12-27T10:00"},
+                   "daily": {"time": ["2026-12-27"], "temperature_2m_min": [3],
+                             "temperature_2m_max": [10], "weather_code": [2],
+                             "precipitation_probability_max": [20],
+                             "sunrise": ["2026-12-27T08:00"], "sunset": ["2026-12-27T16:45"]},
+                   "hourly": {"time": [], "temperature_2m": [], "weather_code": []}}
+        w = parse_open_meteo(payload)
+        self.assertEqual(w["humidity"], 72)
+        root = Path(__file__).resolve().parent.parent
+        index = (root / "static/index.html").read_text(encoding="utf-8")
+        app = (root / "static/app.js").read_text(encoding="utf-8")
+        self.assertIn("<h1>Meteo</h1>", index)
+        self.assertIn('fine_settimana:"Meteo"', app)
+        self.assertIn("umidità", app)
