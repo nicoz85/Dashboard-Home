@@ -379,3 +379,4 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .webcam-switch button { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 999px;
   border: 1px solid var(--line, #888); background: transparent; color: inherit; cursor: pointer; }
 .webcam-switch button.active { background: var(--ink, #222); color: var(--paper, #eee); }
+.home-value { font-size: 26px; font-weight: 600; padding: 4px 0 2px; }

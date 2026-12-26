@@ -1,3 +1,4 @@
+import copy
 import json
 import sys
 import tempfile
@@ -78,6 +79,21 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual((device / "brightness").read_text(), "10")
             control.wake(40)
             self.assertEqual((device / "brightness").read_text(), "80")
+
+
+    def test_auto_slide_settings(self):
+        config = copy.deepcopy(DEFAULT_CONFIG)
+        self.assertFalse(config["display"]["auto_slide_enabled"])
+        self.assertEqual(config["display"]["auto_slide_seconds"], 15)
+        values = apply_settings(config, {
+            "display.auto_slide_enabled": True,
+            "display.auto_slide_seconds": 30})
+        self.assertTrue(values["display.auto_slide_enabled"])
+        self.assertEqual(values["display.auto_slide_seconds"], 30)
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"display.auto_slide_seconds": 2})
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"display.auto_slide_seconds": 300})
 
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))
