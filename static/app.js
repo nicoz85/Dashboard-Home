@@ -9,26 +9,36 @@ let page = 0;
 const initialHash = location.hash;
 const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Weekend",
   webcam:"Webcam", calendario:"Calendario", attivita:"Attività", config:"Config"};
+let webcamIndex = 0;
 function buildPages(modules, webcams) {
   const trackEl = $("#track");
-  // Webcam: una pagina piena per ogni scatto selezionato.
+  // Webcam: una sola pagina, tasti interni per cambiare scatto.
   const holder = $("#webcam-pages");
   trackEl.querySelectorAll(".webcam-page").forEach(el => el.remove());
   holder.innerHTML = "";
-  if (modules.webcam) {
-    for (const cam of webcams || []) {
-      const sec = document.createElement("section");
-      sec.className = "page webcam-page"; sec.dataset.view = "webcam";
-      sec.setAttribute("aria-label", "Webcam " + cam.name);
+  const cams = modules.webcam ? (webcams || []) : [];
+  if (cams.length) {
+    webcamIndex = Math.min(webcamIndex, cams.length - 1);
+    const sec = document.createElement("section");
+    sec.className = "page webcam-page"; sec.dataset.view = "webcam";
+    const render = () => {
+      const cam = cams[webcamIndex];
       const bust = Math.floor(Date.now() / 120000);
+      sec.setAttribute("aria-label", "Webcam " + cam.name);
       sec.innerHTML = `<header class="page-head"><h1>${esc(cam.name)}</h1>` +
         `<span class="muted small">scatto, non video</span></header>` +
         `<img class="webcam-img" alt="Webcam ${esc(cam.name)}" ` +
         `src="${esc(cam.image_url)}?t=${bust}">` +
+        `<div class="webcam-switch">` +
+        cams.map((c, i) => `<button type="button" data-cam="${i}" class="${i === webcamIndex ? "active" : ""}">${esc(c.short || c.name)}</button>`).join("") +
+        `</div>` +
         `<div class="source-line">Fonte: Valtline Webcam · scatti ogni pochi minuti ` +
         `nelle ore di luce, aggiornati alle ${timeFmt.format(new Date())}</div>`;
-      holder.appendChild(sec);
-    }
+      sec.querySelectorAll("[data-cam]").forEach(btn =>
+        btn.addEventListener("click", () => { webcamIndex = Number(btn.dataset.cam); render(); }));
+    };
+    render();
+    holder.appendChild(sec);
   }
   const order = ["home","lago_aria","fine_settimana","webcam","calendario","attivita","config"];
   const pages = [];
@@ -475,7 +485,7 @@ const CONFIG_DEFS = [
   { group: "Pagine" },
   { key: "modules.lago_aria", label: "Pagina Lago e aria", type: "bool" },
   { key: "modules.fine_settimana", label: "Pagina Fine settimana", type: "bool" },
-  { key: "modules.webcam", label: "Pagine Webcam", type: "bool" },
+  { key: "modules.webcam", label: "Pagina Webcam", type: "bool" },
   { key: "modules.calendario", label: "Pagina Calendario", type: "bool" },
   { key: "modules.attivita", label: "Pagina Attività", type: "bool" },
   { group: "Webcam del lago" },

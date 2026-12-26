@@ -374,3 +374,8 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .page { min-width: 0; overflow: hidden; }
 .webcam-img { max-width: 100%; min-width: 0; }
 .page { flex: 0 0 100vw; width: 100vw; max-width: 100vw; }
+
+.webcam-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.webcam-switch button { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line, #888); background: transparent; color: inherit; cursor: pointer; }
+.webcam-switch button.active { background: var(--ink, #222); color: var(--paper, #eee); }
