@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="dimmer" aria-hidden="true"></div>
+  <main id="viewport" aria-label="Dashboard a tre pagine">
+    <div id="track">
+
+      <!-- PAGINA 1 · HOME -->
+      <section class="page" id="page-home" aria-label="Home">
+        <header class="meta">
+          <span id="home-place">Como</span>
+          <span class="meta-right"><span id="demo-badge" class="badge" hidden>dati demo</span><span id="status">—</span></span>
+        </header>
+        <div id="leave-banner" class="leave-banner" hidden></div>
+        <div class="home-grid">
+          <div class="home-main">
+            <div id="clock" aria-label="Ora">--:--</div>
+            <div id="date-line">—</div>
+            <div class="weather">
+              <div class="weather-now"><span id="weather-temp">—°</span><span id="weather-label">Meteo…</span></div>
+              <div id="weather-detail" class="muted">—</div>
+            </div>
+          </div>
+          <div class="home-side">
+            <section class="block">
+              <h2>Prossimi impegni</h2>
+              <ul id="home-events" class="rows"><li class="empty">Caricamento…</li></ul>
+            </section>
+            <section class="block">
+              <h2>Da fare</h2>
+              <ul id="home-tasks" class="rows"><li class="empty">Caricamento…</li></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGINA 2 · CALENDARIO -->
+      <section class="page" id="page-calendar" aria-label="Calendario">
+        <header class="page-head">
+          <h1>Calendario</h1>
+          <span id="calendar-source" class="muted small"></span>
+        </header>
+        <div id="calendar-filter" class="calendar-filter" role="group" aria-label="Mostra calendario"></div>
+        <div class="calendar-grid">
+          <section class="cal-col">
+            <h2 id="today-title">Oggi</h2>
+            <ul id="today-events" class="rows tall"><li class="empty">Caricamento…</li></ul>
+          </section>
+          <section class="cal-col">
+            <h2>Prossimi giorni</h2>
+            <div id="next-days" class="scroll"><p class="empty">Caricamento…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- PAGINA 3 · ATTIVITÀ -->
+      <section class="page" id="page-tasks" aria-label="Attività">
+        <header class="page-head">
+          <h1>Attività</h1>
+          <span id="tasks-count" class="muted small"></span>
+        </header>
+        <div class="tasks-wrap">
+          <form id="task-form" autocomplete="off">
+            <input id="task-input" type="text" maxlength="160" placeholder="Nuova attività…" aria-label="Nuova attività">
+            <button type="submit" aria-label="Aggiungi attività">Aggiungi</button>
+          </form>
+          <ul id="task-list" class="task-list scroll"><li class="empty">Caricamento…</li></ul>
+          <div class="tasks-foot">
+            <span class="muted small">Salvate su questo dispositivo</span>
+            <button id="clear-completed" type="button" class="quiet">Rimuovi completate</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGINA 4 · CONFIG -->
+      <section class="page" id="page-config" aria-label="Configurazione">
+        <header class="page-head">
+          <h1>Config</h1>
+          <span id="config-status" class="muted small">Impostazioni salvate su questo dispositivo</span>
+        </header>
+        <div id="config-list" class="config-list scroll"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- POPUP "ORA DI USCIRE" -->
+  <div id="leave-popup" class="leave-popup" hidden role="alertdialog"
+       aria-labelledby="leave-title" aria-describedby="leave-lines">
+    <div class="leave-card">
+      <div class="leave-kicker" id="leave-kicker">19:00</div>
+      <h1 id="leave-title">È ora di uscire</h1>
+      <div id="leave-lines" class="leave-lines">Carico meteo e strada…</div>
+      <div class="leave-actions">
+        <button type="button" id="leave-go" class="primary">Esco</button>
+        <button type="button" id="leave-snooze">Ancora 15 minuti</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STANDBY SERALE: tocca per riaccendere -->
+  <div id="sleep-overlay" class="sleep-overlay" hidden
+       aria-label="Schermo in standby, tocca per riaccendere">
+    <span id="sleep-clock"></span>
+    <span class="sleep-hint">tocca per riaccendere</span>
+  </div>
+
+  <!-- MANUTENZIONE: uscita dal kiosk solo col touch, senza tastiera -->
+  <div id="maintenance" class="leave-popup" hidden role="dialog" aria-labelledby="maintenance-title">
+    <div class="leave-card">
+      <div class="leave-kicker">Manutenzione</div>
+      <h1 id="maintenance-title">Esci dalla dashboard?</h1>
+      <div class="leave-lines">Torni al desktop del Raspberry. La dashboard si riaprirà da sola al prossimo riavvio, oppure con lo script kiosk dal terminale.</div>
+      <div class="leave-actions">
+        <button type="button" id="maintenance-exit" class="primary">Esci al desktop</button>
+        <button type="button" id="maintenance-cancel">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cambio luogo dalla Config: nome scritto, coordinate cercate dal Pi -->
+  <div id="place-editor" class="leave-popup" hidden role="dialog" aria-labelledby="place-title">
+    <div class="leave-card">
+      <div class="leave-kicker">Luogo</div>
+      <h1 id="place-title">Cambia luogo</h1>
+      <div class="leave-lines">Scrivi il nome della località, per esempio “Cerro Maggiore” o “Como”, tocca Cerca e poi tocca il risultato giusto. Le coordinate restano solo su questo dispositivo.</div>
+      <form id="place-form" autocomplete="off">
+        <input id="place-input" type="text" maxlength="80" inputmode="text"
+               autocomplete="off" autocapitalize="words"
+               aria-label="Nome della località">
+        <!-- Tastiera propria: quella di sistema in kiosk non compare
+             sempre, e sul pannello non c'e' tastiera fisica. -->
+        <div id="place-keyboard" aria-label="Tastiera a schermo"></div>
+        <div id="place-results" hidden></div>
+        <div class="leave-actions">
+          <button type="submit" class="primary" id="place-search">Cerca</button>
+          <button type="button" id="place-cancel">Annulla</button>
+        </div>
+      </form>
+      <div id="place-result" class="config-check-result"></div>
+    </div>
+  </div>
+
+  <!-- Pulsanti di scorrimento: sul pannello touch lo swipe verticale
+       non sempre viene riconosciuto, questi funzionano sempre. -->
+  <div id="scroll-buttons" hidden>
+    <button type="button" id="scroll-up" aria-label="Scorri su">▲</button>
+    <button type="button" id="scroll-down" aria-label="Scorri giù">▼</button>
+  </div>
+
+  <nav id="nav" aria-label="Pagine">
+    <button type="button" data-page="0" class="active">Home</button>
+    <button type="button" data-page="1">Calendario</button>
+    <button type="button" data-page="2">Attività</button>
+    <button type="button" data-page="3">Config</button>
+    <button type="button" id="maintenance-open" aria-label="Manutenzione, esci dalla dashboard">•••</button>
+  </nav>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

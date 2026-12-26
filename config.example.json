@@ -1,0 +1,81 @@
+{
+  "demo_mode": true,
+  "display": {
+    "auto_home_seconds": 120,
+    "show_italian_holidays": true,
+    "local_holidays": [
+      {
+        "month": 8,
+        "day": 31,
+        "name": "Sant'Abbondio (patrono di Como)"
+      },
+      {
+        "month": 12,
+        "day": 7,
+        "name": "Sant'Ambrogio (patrono di Milano)"
+      }
+    ],
+    "night_mode": {
+      "dim_opacity": 0.28,
+      "enabled": true,
+      "end": "07:00",
+      "start": "21:30"
+    },
+    "theme": "auto",
+    "brightness_percent": 100
+  },
+  "google": {
+    "calendar_ids": [
+      "all"
+    ],
+    "credentials_path": "~/.config/dashboard-home/google-client-secret.json",
+    "enabled": false,
+    "task_list_id": "@default",
+    "token_path": "~/.config/dashboard-home/google-token.json"
+  },
+  "language": "it-IT",
+  "latitude": 45.8081,
+  "location_name": "Como",
+  "longitude": 9.0852,
+  "refresh": {
+    "state_seconds": 300,
+    "weather_minutes": 30
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8767
+  },
+  "timezone": "Europe/Rome",
+  "leave_reminder": {
+    "enabled": true,
+    "time": "19:00",
+    "prewarn_minutes": 15,
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "snooze_minutes": 15,
+    "max_snoozes": 2,
+    "from": {
+      "name": "Cerro Maggiore (IPG Photonics)",
+      "latitude": 45.5978,
+      "longitude": 8.9652
+    },
+    "to": {
+      "name": "Como",
+      "latitude": 45.8081,
+      "longitude": 9.0852
+    },
+    "tomtom_api_key": ""
+  },
+  "display_sleep": {
+    "enabled": true,
+    "start": "20:00",
+    "end": "07:00",
+    "resleep_minutes": 5,
+    "brightness_percent": 5
+  }
+}
