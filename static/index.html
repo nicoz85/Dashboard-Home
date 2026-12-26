@@ -14,7 +14,7 @@
       <section class="page" data-view="home" aria-label="Home">
         <header class="meta">
           <span id="home-place">Como · casa</span>
-          <span class="meta-right"><span id="status">—</span></span>
+          <span class="meta-right"><span id="net-status"><span class="net-dot"></span><span class="net-label">Connessione…</span></span><span id="status">—</span></span>
         </header>
         <div class="home-grid">
           <div class="home-main">
@@ -36,10 +36,6 @@
               <h2>Qualità dell'aria</h2>
               <div id="home-air" class="home-value">Caricamento…</div>
               <div id="home-air-detail" class="muted small"></div>
-            </section>
-            <section class="block">
-              <h2>Da fare</h2>
-              <ul id="home-tasks" class="rows"><li class="empty">Caricamento…</li></ul>
             </section>
           </div>
         </div>
@@ -144,6 +140,11 @@
         <button type="button" id="maintenance-cancel">Annulla</button>
       </div>
     </div>
+  </div>
+
+  <div id="scroll-buttons" hidden>
+    <button type="button" id="scroll-up" aria-label="Scorri su">▲</button>
+    <button type="button" id="scroll-down" aria-label="Scorri giù">▼</button>
   </div>
 
   <nav id="nav" aria-label="Pagine"></nav>

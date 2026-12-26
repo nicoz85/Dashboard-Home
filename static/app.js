@@ -129,6 +129,8 @@ function goTo(next, { fromUser = true } = {}) {
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
   if (fromUser) { restartAutoHome(); scheduleAutoSlide(); }
+  const sb = $("#scroll-buttons");
+  if (sb) sb.hidden = HASHES[page] !== "#config";
 }
 /* Manutenzione dal touch: niente tastiera sul pannello. */
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
@@ -437,9 +439,6 @@ $("#calendar-filter").addEventListener("click", (e) => {
 
 function renderTasks(tasks) {
   const open = tasks.filter((t) => !t.done);
-  $("#home-tasks").innerHTML = open.length
-    ? open.slice(0, 3).map((t) => `<li><span class="what">${esc(t.title)}</span></li>`).join("")
-    : `<li class="empty">Tutto fatto.</li>`;
   $("#tasks-count").textContent = open.length
     ? `${open.length} da fare` : "tutto fatto";
   $("#task-list").innerHTML = tasks.length
@@ -874,3 +873,40 @@ for (const selector of ["#next-days", "#today-events", "#task-list", "#config-li
   }
 }
 
+
+/* Indicatore Online/Offline: controllo backend ogni 30 secondi,
+   piu' reazione immediata agli eventi online/offline del browser. */
+async function refreshNetStatus() {
+  const el = $("#net-status");
+  if (!el) return;
+  try {
+    const data = await (await fetch("/api/online", { cache: "no-store" })).json();
+    el.className = data.online ? "online" : "offline";
+    el.querySelector(".net-label").textContent = data.online ? "Online" : "Offline";
+  } catch {
+    el.className = "offline";
+    el.querySelector(".net-label").textContent = "Offline";
+  }
+}
+refreshNetStatus();
+setInterval(refreshNetStatus, 30000);
+window.addEventListener("online", refreshNetStatus);
+window.addEventListener("offline", refreshNetStatus);
+
+/* Pulsanti ▲▼ nella pagina Config, come nella dashboard ufficio:
+   tocco singolo = un passo; tenendo premuto scorre in continuo. */
+function bindScrollButton(id, delta) {
+  const btn = $(id);
+  if (!btn) return;
+  let timer = null;
+  const step = () => $("#config-list")?.scrollBy({ top: delta, behavior: "smooth" });
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); step();
+    timer = setInterval(step, 350);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) {
+    btn.addEventListener(ev, () => clearInterval(timer));
+  }
+}
+bindScrollButton("#scroll-up", -260);
+bindScrollButton("#scroll-down", 260);
