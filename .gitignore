@@ -2,6 +2,10 @@
 config.json
 data/*
 !data/.gitkeep
+# Backup (quello completo puo' contenere chiavi): mai su GitHub
+backup-completo-*.json
+backup-dashboard*.json
+backup-pre-ripristino-*.json
 .env
 *.env
 

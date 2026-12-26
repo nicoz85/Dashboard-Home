@@ -373,6 +373,234 @@ class BackupAndPictureTests(unittest.TestCase):
         self.assertEqual(cfg["display"]["picture_mode"]["start"], "20:30")
 
 
+class FullBackupTests(unittest.TestCase):
+    FAKE_SECRET = "CHIAVE-FINTA-SOLO-PER-TEST"
+
+    def _config_with_secret(self, home):
+        config = copy.deepcopy(DEFAULT_CONFIG)
+        config["latitude"] = 45.123456
+        config["longitude"] = 9.654321
+        config["servizio_finto"] = {"chiave_api": self.FAKE_SECRET}
+        config["modules"]["attivita"] = True
+        config["_migrations"] = {"attivita_off_2026": True}
+        config["google"]["credentials_path"] = str(
+            home / ".config/dashboard-home/google-client-secret.json")
+        config["google"]["token_path"] = str(
+            home / ".config/dashboard-home/google-token.json")
+        return config
+
+    def test_full_backup_sections_and_secret_only_there(self):
+        from app.config import editable_settings
+        from app.full_backup import backup_filename, build_full_backup
+        with tempfile.TemporaryDirectory() as tmp:
+            home, data = Path(tmp) / "home", Path(tmp) / "data"
+            data.mkdir(parents=True)
+            (data / "display.json").write_text('{"brightness": 180}')
+            (data / "update-check.json").write_text('{"cache": true}')
+            config = self._config_with_secret(home)
+            # Nessun file Google sul Pi: sezione presente ma vuota.
+            payload = build_full_backup(
+                config, tasks=[{"id": "1", "title": "Prova", "done": False}],
+                data_dir=data, version="abc1234 · 2026-12-27",
+                when=datetime(2026, 12, 27, 10, 0,
+                              tzinfo=ZoneInfo("Europe/Rome")))
+            self.assertEqual(payload["tipo"],
+                             "backup-completo-dashboard-home")
+            self.assertEqual(payload["progetto"], "Dashboard-Home")
+            self.assertEqual(payload["versione_dashboard"],
+                             "abc1234 · 2026-12-27")
+            self.assertIn("istruzioni_ripristino", payload)
+            self.assertIn("MAI su GitHub", payload["avviso"])
+            full = payload["configurazione_completa"]
+            self.assertEqual(full["servizio_finto"]["chiave_api"],
+                             self.FAKE_SECRET)
+            self.assertEqual(full["latitude"], 45.123456)
+            self.assertTrue(full["modules"]["attivita"])
+            self.assertEqual(payload["attivita_locali"][0]["title"], "Prova")
+            self.assertTrue(payload["stato_locale"]
+                            ["marcatori_migrazione"]["attivita_off_2026"])
+            self.assertEqual(payload["stato_locale"]["display"],
+                             {"brightness": 180})
+            self.assertFalse(payload["credenziali_google"]["presenti"])
+            self.assertNotIn("update-check",
+                             json.dumps(payload["stato_locale"]))
+            self.assertEqual(
+                backup_filename(datetime(2026, 12, 27)),
+                "backup-completo-dashboard-home-2026-12-27.json")
+            # Il segreto finto sta solo nel backup completo: mai nelle
+            # API pubbliche (config pubblica e impostazioni pannello).
+            self.assertNotIn(self.FAKE_SECRET,
+                             json.dumps(public_config(config)))
+            self.assertNotIn(self.FAKE_SECRET,
+                             json.dumps(editable_settings(config)))
+
+    def test_full_backup_includes_existing_google_files_only(self):
+        from app.full_backup import build_full_backup
+        with tempfile.TemporaryDirectory() as tmp:
+            home, data = Path(tmp) / "home", Path(tmp) / "data"
+            data.mkdir(parents=True)
+            config = self._config_with_secret(home)
+            token = Path(config["google"]["token_path"])
+            token.parent.mkdir(parents=True)
+            token.write_text(json.dumps({"token": "TOKEN-FINTO-TEST"}))
+            payload = build_full_backup(config, tasks=[], data_dir=data)
+            google = payload["credenziali_google"]
+            self.assertTrue(google["presenti"])
+            self.assertIn("token", google["file"])
+            self.assertNotIn("credenziali", google["file"])
+            self.assertEqual(
+                google["file"]["token"]["contenuto_json"]["token"],
+                "TOKEN-FINTO-TEST")
+
+    def test_restore_validation_rejects_wrong_files(self):
+        from app.config import sanitized_backup
+        from app.full_backup import validate_full_backup
+        for bad in (None, [], {}, {"tipo": "altro", "progetto": "Dashboard-Home"},
+                    {"tipo": "backup-completo-dashboard-home",
+                     "progetto": "Altro-Progetto",
+                     "configurazione_completa": {"a": 1}},
+                    sanitized_backup(copy.deepcopy(DEFAULT_CONFIG))):
+            with self.assertRaises(ValueError):
+                validate_full_backup(bad)
+
+    def test_restore_writes_config_tasks_google_and_safety_copy(self):
+        import stat as stat_module
+        from app.full_backup import build_full_backup, restore_full_backup
+        with tempfile.TemporaryDirectory() as tmp:
+            home, data = Path(tmp) / "home", Path(tmp) / "data"
+            data.mkdir(parents=True)
+            config = self._config_with_secret(home)
+            config["server"] = {"host": "0.0.0.0", "port": 9999}
+            token = Path(config["google"]["token_path"])
+            token.parent.mkdir(parents=True)
+            token.write_text(json.dumps({"token": "TOKEN-FINTO-TEST"}))
+            payload = build_full_backup(
+                config, tasks=[{"id": "t1", "title": "Da ripristinare",
+                                "done": True, "source": "local"}],
+                data_dir=data)
+            # Nuova micro SD: home e data vuote, config corrente default.
+            home2, data2 = Path(tmp) / "home2", Path(tmp) / "data2"
+            home2.mkdir(); data2.mkdir()
+            config_path = Path(tmp) / "config.json"
+            current = copy.deepcopy(DEFAULT_CONFIG)
+            result = restore_full_backup(
+                payload, current_config=current, data_dir=data2,
+                config_path=config_path, home_dir=home2)
+            self.assertTrue(result["ok"])
+            restored = json.loads(config_path.read_text())
+            self.assertEqual(restored["servizio_finto"]["chiave_api"],
+                             self.FAKE_SECRET)
+            # Porta/host restano quelli correnti, mai quelli del file.
+            self.assertEqual(restored["server"],
+                             {"host": "127.0.0.1", "port": 8767})
+            self.assertEqual(
+                stat_module.S_IMODE(config_path.stat().st_mode), 0o600)
+            tasks = json.loads((data2 / "tasks.json").read_text())
+            self.assertEqual(tasks[0]["title"], "Da ripristinare")
+            self.assertTrue(Path(result["safety_copy"]).exists())
+            # Il token torna nella posizione configurata, permessi 600.
+            # (Percorso assoluto della vecchia home: fuori da home2,
+            # quindi viene saltato e dichiarato, mai scritto fuori.)
+            self.assertEqual(result["google_skipped"], ["token"])
+
+    def test_restore_google_inside_home(self):
+        import stat as stat_module
+        from app.full_backup import build_full_backup, restore_full_backup
+        with tempfile.TemporaryDirectory() as tmp:
+            home, data = Path(tmp) / "home", Path(tmp) / "data"
+            data.mkdir(parents=True)
+            config = self._config_with_secret(home)
+            config["google"]["token_path"] = (
+                ".config/dashboard-home/google-token.json")
+            token = home / ".config/dashboard-home/google-token.json"
+            token.parent.mkdir(parents=True)
+            token.write_text(json.dumps({"token": "TOKEN-FINTO-TEST"}))
+            payload = build_full_backup(config, tasks=[], data_dir=data,
+                                        home_dir=home)
+            token.unlink()
+            result = restore_full_backup(
+                payload, current_config=copy.deepcopy(DEFAULT_CONFIG),
+                data_dir=data, config_path=Path(tmp) / "config.json",
+                home_dir=home)
+            self.assertEqual(result["google_restored"], ["token"])
+            self.assertEqual(json.loads(token.read_text())["token"],
+                             "TOKEN-FINTO-TEST")
+            self.assertEqual(
+                stat_module.S_IMODE(token.stat().st_mode), 0o600)
+
+    def test_http_download_headers_and_upload_restore(self):
+        import urllib.error
+        with tempfile.TemporaryDirectory() as tmp:
+            home, data = Path(tmp) / "home", Path(tmp) / "data"
+            home.mkdir(); data.mkdir()
+            config = self._config_with_secret(home)
+            dashboard = Dashboard(config, data_dir=data,
+                                  config_path=Path(tmp) / "config.json",
+                                  home_dir=home)
+            dashboard.tasks.add("Attivita di prova")
+            server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                         make_handler(dashboard))
+            thread = threading.Thread(target=server.serve_forever,
+                                      daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            try:
+                # Solo POST: in GET il backup completo non esiste.
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(
+                        base + "/api/backup/full/download")
+                self.assertEqual(ctx.exception.code, 404)
+                request = urllib.request.Request(
+                    base + "/api/backup/full/download", method="POST",
+                    data=b"")
+                with urllib.request.urlopen(request) as resp:
+                    disposition = resp.headers["Content-Disposition"]
+                    self.assertIn("attachment", disposition)
+                    self.assertRegex(
+                        disposition,
+                        r'filename="backup-completo-dashboard-home-'
+                        r'\d{4}-\d{2}-\d{2}\.json"')
+                    home_copy = resp.headers["X-Backup-Home-Copy"]
+                    body = resp.read().decode()
+                payload = json.loads(body)
+                self.assertIn(self.FAKE_SECRET, body)
+                self.assertEqual(payload["attivita_locali"][0]["title"],
+                                 "Attivita di prova")
+                # Copia identica nella home, percorso dichiarato.
+                from urllib.parse import unquote
+                self.assertTrue(Path(unquote(home_copy)).exists())
+                # Il segreto non esce dalle API pubbliche.
+                with urllib.request.urlopen(base + "/api/settings") as resp:
+                    self.assertNotIn(self.FAKE_SECRET,
+                                     resp.read().decode())
+                # Upload di un file sbagliato: 400, niente cambia.
+                request = urllib.request.Request(
+                    base + "/api/backup/full/restore", method="POST",
+                    data=json.dumps({"tipo": "altro"}).encode(),
+                    headers={"Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(request)
+                self.assertEqual(ctx.exception.code, 400)
+                # Upload del backup vero: ripristino ok, risposta senza
+                # segreti.
+                request = urllib.request.Request(
+                    base + "/api/backup/full/restore", method="POST",
+                    data=body.encode(),
+                    headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as resp:
+                    result = json.load(resp)
+                self.assertTrue(result["ok"])
+                self.assertNotIn(self.FAKE_SECRET, json.dumps(result))
+                # Ripristino dalla copia nella home (nuova micro SD).
+                request = urllib.request.Request(
+                    base + "/api/backup/full/restore-home", method="POST",
+                    data=b"")
+                with urllib.request.urlopen(request) as resp:
+                    self.assertTrue(json.load(resp)["ok"])
+            finally:
+                server.shutdown()
+
+
 class SkyTests(unittest.TestCase):
     def test_moon_known_full_moon(self):
         from datetime import datetime, timezone

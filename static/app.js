@@ -223,7 +223,7 @@ let autoSlideTimer = null;
 function autoSlideBlocked() {
   const configPage = HASHES.indexOf("#config");
   if (page === configPage) return true;
-  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor"]) {
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#backup-confirm"]) {
     const el = $(sel);
     if (el && !el.hidden) return true;
   }
@@ -771,6 +771,128 @@ async function saveSetting(key, value) {
   }
 }
 
+/* Backup completo scaricabile (cambio micro SD): conferma touch prima,
+   poi download vero del file (fetch POST + blob + a[download]). Una
+   copia identica resta nella cartella personale sul Raspberry, col
+   percorso dichiarato a schermo, perche' il kiosk puo' non mostrare
+   dove salva il download. Il file puo' contenere chiavi e dati
+   personali: mai su GitHub, mai in chat. */
+function confirmBackup(title, text, yesLabel) {
+  return new Promise((resolve) => {
+    const box = $("#backup-confirm");
+    $("#backup-confirm-title").textContent = title;
+    $("#backup-confirm-text").textContent = text;
+    const yes = $("#backup-confirm-yes"), no = $("#backup-confirm-no");
+    yes.textContent = yesLabel;
+    box.hidden = false;
+    const done = (value) => {
+      box.hidden = true;
+      yes.onclick = null; no.onclick = null;
+      resolve(value);
+    };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+  });
+}
+
+function setBackupResult(text) {
+  const el = $("#backup-full-result");
+  if (el) el.textContent = text;
+}
+
+async function downloadFullBackup() {
+  const ok = await confirmBackup(
+    "Scaricare il backup completo?",
+    "Il file contiene tutta la configurazione locale, coordinate e " +
+    "luoghi, attivita' e le eventuali chiavi o credenziali Google " +
+    "presenti sul Raspberry. Conservalo in un posto privato: mai su " +
+    "GitHub o in un repository pubblico, mai in chat. Una copia " +
+    "identica resta anche nella cartella personale sul Raspberry.",
+    "Scarica backup completo");
+  if (!ok) return;
+  setBackupResult("Preparo il backup completo…");
+  try {
+    const res = await fetch("/api/backup/full/download", { method: "POST" });
+    if (!res.ok) throw new Error("download non riuscito");
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1]
+      : "backup-completo-dashboard-home.json";
+    const homeCopy = res.headers.get("X-Backup-Home-Copy");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setBackupResult(
+      `✓ Download avviato: ${filename}. ` +
+      (homeCopy
+        ? `Copia identica sul Raspberry in ${decodeURIComponent(homeCopy)} ` +
+          "(se il kiosk non mostra dove ha salvato il download, prendi " +
+          "quella copia con una chiavetta USB). "
+        : "") +
+      "Conservalo privato: puo' contenere chiavi e dati personali, " +
+      "mai su GitHub o in chat.");
+  } catch {
+    setBackupResult("✗ Download non riuscito: dashboard non raggiungibile. " +
+      "Non e' stato scaricato niente.");
+  }
+}
+
+async function restoreFullBackup(payloadText, sourceLabel) {
+  const ok = await confirmBackup(
+    "Ripristinare il backup completo?",
+    `Fonte: ${sourceLabel}. Configurazione, impostazioni e attivita' ` +
+    "locali correnti verranno sostituite da quelle del backup. Prima " +
+    "di sovrascrivere, la dashboard salva una copia di sicurezza " +
+    "dello stato corrente nella cartella data del progetto.",
+    "Ripristina da backup");
+  if (!ok) return;
+  setBackupResult("Ripristino in corso…");
+  try {
+    const res = await fetch("/api/backup/full/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payloadText,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || data.message || "ripristino non riuscito");
+    }
+    await loadSettings();
+    loadState();
+    setBackupResult("✓ " + data.message);
+  } catch (err) {
+    setBackupResult(`✗ ${err.message}`);
+  }
+}
+
+async function restoreFullFromHome() {
+  const ok = await confirmBackup(
+    "Ripristinare la copia sul Raspberry?",
+    "Viene usato il file backup-completo-dashboard-home piu' recente " +
+    "nella cartella personale. Configurazione, impostazioni e " +
+    "attivita' locali correnti verranno sostituite; prima viene " +
+    "salvata una copia di sicurezza dello stato corrente.",
+    "Ripristina copia sul Raspberry");
+  if (!ok) return;
+  setBackupResult("Ripristino in corso…");
+  try {
+    const res = await fetch("/api/backup/full/restore-home",
+                            { method: "POST" });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.message || "ripristino non riuscito");
+    await loadSettings();
+    loadState();
+    setBackupResult("✓ " + data.message);
+  } catch (err) {
+    setBackupResult(`✗ ${err.message}`);
+  }
+}
+
 function renderConfig() {
   const list = $("#config-list");
   if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
@@ -860,16 +982,59 @@ function renderConfig() {
   }
 
   const backupTitle = document.createElement("h2");
-  backupTitle.className = "config-group"; backupTitle.textContent = "Salvataggio impostazioni";
+  backupTitle.className = "config-group"; backupTitle.textContent = "Backup e cambio micro SD";
   list.appendChild(backupTitle);
+
+  // 1) Backup completo scaricabile: privato, per il cambio micro SD.
+  const fullNote = document.createElement("div");
+  fullNote.className = "config-check-result backup-warning";
+  fullNote.textContent = "Backup completo (privato, per il cambio micro SD): un unico file scaricabile con configurazione locale completa, coordinate e luoghi, impostazioni di pagine/moduli/aspetto/modalità quadro/scorrimento/webcam, attività locali e le eventuali chiavi o credenziali Google presenti sul Raspberry. Può contenere chiavi e dati personali: conservalo in un posto privato, MAI su GitHub o in un repository pubblico, mai in chat. Una copia identica resta anche nella cartella personale sul Raspberry, col percorso dichiarato dopo il download.";
+  list.appendChild(fullNote);
+  const fullRow = document.createElement("div"); fullRow.className = "config-row backup-actions";
+  const downloadBtn = document.createElement("button");
+  downloadBtn.type = "button"; downloadBtn.className = "toggle on";
+  downloadBtn.textContent = "Scarica backup completo";
+  downloadBtn.addEventListener("click", downloadFullBackup);
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,application/json";
+  fileInput.hidden = true;
+  fileInput.setAttribute("aria-label", "Scegli il file di backup completo");
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await restoreFullBackup(text, file.name);
+    } catch {
+      setBackupResult("✗ File non leggibile: non ho cambiato niente.");
+    }
+  });
+  const restoreBtn = document.createElement("button");
+  restoreBtn.type = "button"; restoreBtn.className = "toggle";
+  restoreBtn.textContent = "Ripristina da backup";
+  restoreBtn.addEventListener("click", () => fileInput.click());
+  const restoreHomeBtn = document.createElement("button");
+  restoreHomeBtn.type = "button"; restoreHomeBtn.className = "toggle";
+  restoreHomeBtn.textContent = "Ripristina copia sul Raspberry";
+  restoreHomeBtn.addEventListener("click", restoreFullFromHome);
+  fullRow.append(downloadBtn, restoreBtn, restoreHomeBtn, fileInput);
+  const fullResult = document.createElement("div");
+  fullResult.className = "config-check-result"; fullResult.id = "backup-full-result";
+  list.append(fullRow, fullResult);
+
+  // 2) Backup senza segreti esistente: resta sul Pi, più condivisibile
+  //    con cautela, ma chiavi e coordinate vanno reinserite.
   const backupNote = document.createElement("div");
   backupNote.className = "config-check-result";
-  backupNote.textContent = "Il backup resta solo su questo Raspberry, senza chiavi né coordinate precise: la chiave, se presente, andrà reinserita. Non va mai messo su GitHub o repository pubblici.";
+  backupNote.textContent = "Backup senza segreti (solo impostazioni): resta solo su questo Raspberry, senza chiavi né coordinate precise, quindi è più condivisibile con cautela; la chiave, se presente, andrà reinserita al ripristino. Contiene comunque le tue impostazioni personali: non va mai messo su GitHub o repository pubblici.";
   list.appendChild(backupNote);
   const backupRow = document.createElement("div"); backupRow.className = "config-row";
   const backupLabel = document.createElement("span"); backupLabel.className = "config-label";
-  backupLabel.textContent = "Configurazione"; backupRow.appendChild(backupLabel);
+  backupLabel.textContent = "Configurazione senza segreti"; backupRow.appendChild(backupLabel);
   const backupResult = document.createElement("div"); backupResult.className = "config-check-result";
+  backupResult.id = "backup-sanitized-result";
   for (const [label, path] of [["Salva configurazione", "/api/backup/save"], ["Ripristina", "/api/backup/restore"]]) {
     const b = document.createElement("button"); b.type = "button"; b.className = "toggle";
     b.textContent = label;
@@ -877,8 +1042,14 @@ function renderConfig() {
       b.disabled = true; backupResult.textContent = "Un momento…";
       try {
         const data = await (await fetch(path, { method: "POST" })).json();
-        backupResult.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
-        if (data.ok && path.endsWith("restore")) { await loadSettings(); loadState(); }
+        const message = (data.ok ? "✓ " : "✗ ") + data.message;
+        if (data.ok && path.endsWith("restore")) {
+          await loadSettings(); loadState();
+          const fresh = $("#backup-sanitized-result");
+          if (fresh) fresh.textContent = message;
+        } else {
+          backupResult.textContent = message;
+        }
       } catch { backupResult.textContent = "✗ Operazione non riuscita: dashboard non raggiungibile."; }
       b.disabled = false;
     });

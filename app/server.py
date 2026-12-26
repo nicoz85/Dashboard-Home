@@ -29,6 +29,9 @@ from app.connectivity import ConnectivityService
 from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
                         load_config, public_config, sanitized_backup, save_local_config)
 from app.display import DisplayControl
+from app.full_backup import (MAX_RESTORE_BYTES, backup_filename,
+                             build_full_backup, restore_full_backup,
+                             write_private_json)
 from app.holidays import italian_holidays
 from app.home_data import HomeDataService
 from app.sky import SkyService
@@ -40,8 +43,13 @@ STATIC_DIR = PROJECT_ROOT / "static"
 
 
 class Dashboard:
-    def __init__(self, config: dict, data_dir: Path | None = None):
+    def __init__(self, config: dict, data_dir: Path | None = None,
+                 config_path: Path | None = None,
+                 home_dir: Path | None = None):
         self.config = config
+        self.config_path = (Path(config_path).expanduser()
+                            if config_path else PROJECT_ROOT / "config.json")
+        self.home_dir = Path(home_dir) if home_dir else Path.home()
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
         self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
@@ -162,7 +170,7 @@ class Dashboard:
         import os as _os
         name = "backup-dashboard-home.json" if "8767" in str(
             self.config.get("server", {}).get("port", "")) else "backup-dashboard.json"
-        home_file = Path.home() / name
+        home_file = self.home_dir / name
         data_file = self.data_dir / "backup-configurazione.json"
         if not restore:
             payload = sanitized_backup(self.config)
@@ -193,10 +201,64 @@ class Dashboard:
         from app.config import deep_merge
         merged = deep_merge(self.config, restored)
         self.config.clear(); self.config.update(merged)
-        save_local_config(self.config)
+        save_local_config(self.config, self.config_path)
         return {"ok": True, "message":
                 "Configurazione ripristinata dal backup. Chiavi e "
                 "coordinate precise, se servono, vanno reinserite."}
+
+    def full_backup_download(self) -> tuple[str, bytes, Path]:
+        """Backup completo: file scaricabile + copia nella home.
+
+        Il kiosk puo' non mostrare dove salva il download, quindi una
+        copia identica resta sempre nella cartella personale col
+        percorso dichiarato a schermo. Permessi 600: puo' contenere
+        chiavi e dati personali, mai su GitHub.
+        """
+        from datetime import datetime as _dt
+        tz = ZoneInfo(self.config.get("timezone") or "Europe/Rome")
+        when = _dt.now(tz)
+        payload = build_full_backup(self.config, tasks=self.tasks.list(),
+                                    data_dir=self.data_dir,
+                                    version=self.version(), when=when,
+                                    home_dir=self.home_dir)
+        filename = backup_filename(when)
+        home_file = write_private_json(self.home_dir / filename, payload)
+        body = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+                ).encode("utf-8")
+        return filename, body, home_file
+
+    def restore_full(self, payload) -> dict:
+        result = restore_full_backup(
+            payload, current_config=self.config, data_dir=self.data_dir,
+            config_path=self.config_path, home_dir=self.home_dir)
+        # Aggiorna in posto: i servizi tengono lo stesso riferimento.
+        self.config.clear()
+        self.config.update(result.pop("config"))
+        result.pop("tasks", None)
+        return result
+
+    def restore_full_from_home(self) -> dict:
+        candidates = sorted(
+            self.home_dir.glob("backup-completo-dashboard-home-*.json"),
+            key=lambda p: p.stat().st_mtime if p.exists() else 0)
+        if not candidates:
+            return {"ok": False, "message":
+                    "Nessuna copia del backup completo trovata nella "
+                    f"cartella personale ({self.home_dir}): copia prima "
+                    "il file li' (chiavetta USB) oppure usa "
+                    "\"Ripristina da backup\" e scegli il file."}
+        source = candidates[-1]
+        try:
+            if source.stat().st_size > MAX_RESTORE_BYTES:
+                raise ValueError("file troppo grande")
+            payload = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            return {"ok": False, "message":
+                    f"La copia {source.name} non e' leggibile: "
+                    "non ho cambiato niente."}
+        result = self.restore_full(payload)
+        result["message"] = f"Da {source}: " + result["message"]
+        return result
 
 
     def state(self) -> dict:
@@ -237,6 +299,20 @@ def make_handler(dashboard: Dashboard):
             if length <= 0 or length > 65536:
                 return {}
             return json.loads(self.rfile.read(length).decode("utf-8"))
+
+        def read_backup_upload(self):
+            """Corpo grezzo del file di backup scelto dal touch."""
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_RESTORE_BYTES:
+                raise ValueError(
+                    "File di backup vuoto o troppo grande: "
+                    "non ho cambiato niente.")
+            try:
+                return json.loads(self.rfile.read(length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise ValueError(
+                    "Il file scelto non e' un backup JSON leggibile: "
+                    "non ho cambiato niente.")
 
         # --- GET -------------------------------------------------------------
         def do_GET(self):
@@ -343,10 +419,36 @@ def make_handler(dashboard: Dashboard):
 
                 if path in ("/api/backup/save", "/api/backup/restore"):
                     return self.send_json(dashboard.backup(path.endswith("restore")))
+                # Backup completo: solo POST, server solo su 127.0.0.1.
+                # Il file puo' contenere chiavi: mai in GET, mai nei log.
+                if path == "/api/backup/full/download":
+                    from urllib.parse import quote
+                    filename, body, home_file = \
+                        dashboard.full_backup_download()
+                    self.send_response(200)
+                    self.send_header(
+                        "Content-Type", "application/json; charset=utf-8")
+                    self.send_header(
+                        "Content-Disposition",
+                        f'attachment; filename="{filename}"')
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    # Percorso della copia sul Pi, da dichiarare a
+                    # schermo: il kiosk puo' non mostrare il download.
+                    self.send_header("X-Backup-Home-Copy",
+                                     quote(str(home_file)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if path == "/api/backup/full/restore":
+                    return self.send_json(
+                        dashboard.restore_full(self.read_backup_upload()))
+                if path == "/api/backup/full/restore-home":
+                    return self.send_json(dashboard.restore_full_from_home())
                 if path == "/api/settings":
                     updates = self.read_json()
                     settings = apply_settings(dashboard.config, updates)
-                    save_local_config(dashboard.config)
+                    save_local_config(dashboard.config, dashboard.config_path)
                     if "display.brightness_percent" in updates:
                         dashboard.display.set_brightness(
                             int(dashboard.config["display"]["brightness_percent"]))
@@ -428,7 +530,10 @@ def main(argv=None) -> int:
     config = load_config(args.config)
     host = args.host or config["server"]["host"]
     port = args.port or int(config["server"]["port"])
-    server = ThreadingHTTPServer((host, port), make_handler(Dashboard(config)))
+    dashboard = Dashboard(
+        config,
+        config_path=Path(args.config).expanduser() if args.config else None)
+    server = ThreadingHTTPServer((host, port), make_handler(dashboard))
     print(f"Dashboard Home in ascolto su http://{host}:{port}", flush=True)
     try:
         server.serve_forever()

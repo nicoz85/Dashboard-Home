@@ -167,9 +167,10 @@ INSTALLAZIONE
 
 1. Aprire un terminale sul Raspberry Pi.
 
-2. Spostarsi nella cartella personale:
+2. Spostarsi nella cartella personale (il comando cd da solo, senza
+   niente dopo, porta nella cartella personale):
 
-    cd ~
+    cd
 
 3. Scaricare il progetto da GitHub:
 
@@ -459,17 +460,99 @@ webcam Valtline. Nessuna scansione della rete di casa.
 AVVIO MANUALE
 Niente avvio automatico al login o all'accensione: apri il collegamento sul desktop della dashboard che vuoi usare. Il backend parte in quel momento.
 
-SALVATAGGIO IMPOSTAZIONI (BACKUP)
-In Config, sezione "Salvataggio impostazioni":
-- "Salva configurazione" scrive il backup sul Raspberry, nella cartella
-  personale, file backup-dashboard-home.json, con una copia interna per
-  il ripristino. Il download dal browser kiosk non e' pratico senza
-  tastiera: per questo il file resta sul Pi, col percorso dichiarato.
-- "Ripristina" ricarica l'ultimo backup salvato.
-Il backup NON contiene chiavi ne' coordinate precise: al ripristino
-vanno reinserite. NON va mai messo su GitHub o repository pubblici:
-contiene le tue impostazioni personali. Al massimo, in futuro, un
-repository privato separato, solo se lo decidi tu.
+BACKUP COMPLETO E CAMBIO MICRO SD
+---------------------------------
+In Config, sezione "Backup e cambio micro SD", ci sono due backup
+diversi. Non confonderli:
+
+1. BACKUP COMPLETO (privato, per il cambio micro SD)
+   Pulsante "Scarica backup completo". Dopo la conferma col tocco
+   scarica davvero un unico file, con nome del tipo:
+
+       backup-completo-dashboard-home-AAAA-MM-GG.json
+
+   Contiene tutto cio' che sta solo sul Raspberry e non si recupera
+   dal repository: configurazione locale completa (coordinate e
+   luoghi inclusi), impostazioni di pagine e moduli, aspetto,
+   modalita' quadro, scorrimento automatico, webcam selezionate,
+   attivita' locali, marcatori di migrazione e stato locale e, solo
+   se gia' presenti sul Raspberry, i file delle credenziali Google.
+   Cache e registri rigenerabili (meteo, aria, lago, cielo, controlli
+   aggiornamento) sono esclusi: si riscaricano da soli.
+   Nel file ci sono anche le istruzioni di ripristino.
+
+   ATTENZIONE: il backup completo puo' contenere chiavi e dati
+   personali. Conservalo in un posto privato (per esempio una
+   chiavetta USB o una cartella privata sul PC): MAI su GitHub o in
+   un repository pubblico, mai in chat.
+
+   Dove finisce il file: il download parte dal browser della
+   dashboard; in modalita' kiosk puo' non vedersi dove viene salvato.
+   Per questo una copia identica resta sempre nella cartella
+   personale sul Raspberry, e dopo il download la dashboard dichiara
+   a schermo il percorso completo di quella copia. Se il download
+   non si trova, prendi quella copia con una chiavetta USB dal
+   desktop del Raspberry (esci dalla dashboard con il pulsante
+   manutenzione in Config) e salvala sul PC.
+
+2. BACKUP SENZA SEGRETI (solo impostazioni)
+   Pulsanti "Salva configurazione" e "Ripristina". Resta solo sul
+   Raspberry (cartella personale, file backup-dashboard-home.json,
+   con copia interna per il ripristino) e NON contiene chiavi ne'
+   coordinate precise: al ripristino vanno reinserite. E' piu'
+   condivisibile con cautela del backup completo, ma contiene
+   comunque le tue impostazioni personali: non va mai messo su
+   GitHub o repository pubblici.
+
+RIPRISTINO SU UNA NUOVA MICRO SD, PASSO PER PASSO
+1. Sulla vecchia micro SD, prima di cambiarla: Config, "Scarica
+   backup completo", conferma col tocco e salva il file fuori dal
+   Raspberry (chiavetta USB o PC). Controlla che il file ci sia e
+   abbia la data di oggi nel nome.
+2. Prepara la nuova micro SD con Raspberry Pi OS e installa la
+   Dashboard-Home seguendo le sezioni REQUISITI MINIMI e
+   INSTALLAZIONE di questa guida. Avvia la dashboard una prima
+   volta dal collegamento sul desktop e verifica che si apra.
+3. Copia il file di backup completo sul Raspberry, nella cartella
+   personale dell'utente: chiavetta USB dal desktop, oppure dalla
+   rete locale. Il nome deve restare
+   backup-completo-dashboard-home-AAAA-MM-GG.json.
+   Da terminale, se serve controllare che il file ci sia (nessun
+   carattere speciale da digitare):
+
+       cd
+       ls backup-completo-dashboard-home-*.json
+
+4. Apri la dashboard, vai in Config, sezione "Backup e cambio
+   micro SD", e tocca "Ripristina copia sul Raspberry": usa il file
+   di backup completo piu' recente nella cartella personale.
+   In alternativa tocca "Ripristina da backup" e scegli il file
+   col selettore che si apre.
+5. Leggi la conferma e tocca "Ripristina". Prima di sovrascrivere,
+   la dashboard salva una copia di sicurezza dello stato corrente
+   nella cartella data del progetto, con nome del tipo
+   backup-pre-ripristino-AAAA-MM-GG-HHMMSS.json, e dichiara il
+   percorso nel messaggio finale. Il file scelto viene controllato:
+   se non e' un backup completo Dashboard-Home, non cambia niente.
+6. A ripristino finito, chiudi la dashboard (pulsante manutenzione
+   in Config, "Esci al desktop") e riaprila dal collegamento sul
+   desktop. In alternativa, da terminale:
+
+       cd
+       cd Dashboard-Home
+       systemctl --user restart dashboard-home
+
+7. Controlla in Config che impostazioni, pagine attive, webcam
+   selezionate, modalita' quadro e scorrimento siano quelli attesi,
+   e nella pagina Attivita' (se attiva) che le attivita' ci siano.
+8. Se nel backup c'erano le credenziali Google, sono state rimesse
+   nelle posizioni previste dalla configurazione con permessi
+   privati. Se Google chiede comunque un nuovo collegamento, rifai
+   la procedura in docs/google-setup.md.
+9. Conserva il file di backup completo in un posto privato anche
+   dopo il ripristino, oppure cancellalo dalle copie temporanee:
+   puo' contenere chiavi e dati personali. MAI su GitHub o in un
+   repository pubblico, mai in chat.
 
 MODALITA QUADRO SERALE
 In Config, sezione "Modalita quadro serale" (disabilitata di default):
