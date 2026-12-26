@@ -10,6 +10,22 @@ const initialHash = location.hash;
 const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Weekend",
   webcam:"Webcam", calendario:"Calendario", attivita:"Attività", config:"Config"};
 let webcamIndex = 0;
+let webcamCount = 0;
+let webcamPaused = false;
+let webcamTimer = null;
+let webcamRender = null;
+function webcamSeconds() {
+  return Math.min(120, Math.max(5, config?.display?.auto_slide_seconds ?? 15));
+}
+function scheduleWebcamCarousel() {
+  clearTimeout(webcamTimer);
+  if (HASHES[page] !== "#webcam" || webcamPaused || webcamCount < 2) return;
+  webcamTimer = setTimeout(() => {
+    webcamIndex = (webcamIndex + 1) % webcamCount;
+    if (webcamRender) webcamRender();
+    scheduleWebcamCarousel();
+  }, webcamSeconds() * 1000);
+}
 function buildPages(modules, webcams) {
   const trackEl = $("#track");
   // Webcam: una sola pagina, tasti interni per cambiare scatto.
@@ -17,6 +33,7 @@ function buildPages(modules, webcams) {
   trackEl.querySelectorAll(".webcam-page").forEach(el => el.remove());
   holder.innerHTML = "";
   const cams = modules.webcam ? (webcams || []) : [];
+  webcamCount = cams.length;
   if (cams.length) {
     webcamIndex = Math.min(webcamIndex, cams.length - 1);
     const sec = document.createElement("section");
@@ -25,20 +42,41 @@ function buildPages(modules, webcams) {
       const cam = cams[webcamIndex];
       const bust = Math.floor(Date.now() / 120000);
       sec.setAttribute("aria-label", "Webcam " + cam.name);
-      sec.innerHTML = `<header class="page-head"><h1>${esc(cam.name)}</h1>` +
-        `<span class="muted small">scatto, non video</span></header>` +
+      sec.innerHTML =
         `<img class="webcam-img" alt="Webcam ${esc(cam.name)}" ` +
         `src="${esc(cam.image_url)}?t=${bust}">` +
+        `<div class="webcam-error" hidden>Scatto non disponibile ora: ` +
+        `la webcam non risponde. Riprovo da solo tra pochi minuti.</div>` +
+        `<div class="webcam-bar">` +
+        `<div class="webcam-meta"><strong>${esc(cam.name)}</strong>` +
+        `<span>${webcamPaused ? "carrellata in pausa · " : ""}scatto delle ` +
+        `${timeFmt.format(new Date())} · fonte Valtline Webcam</span></div>` +
         `<div class="webcam-switch">` +
         cams.map((c, i) => `<button type="button" data-cam="${i}" class="${i === webcamIndex ? "active" : ""}">${esc(c.short || c.name)}</button>`).join("") +
-        `</div>` +
-        `<div class="source-line">Fonte: Valtline Webcam · scatti ogni pochi minuti ` +
-        `nelle ore di luce, aggiornati alle ${timeFmt.format(new Date())}</div>`;
+        `</div></div>`;
+      const img = sec.querySelector(".webcam-img");
+      img.addEventListener("error", () => {
+        img.hidden = true;
+        sec.querySelector(".webcam-error").hidden = false;
+      });
+      img.addEventListener("click", () => {
+        webcamPaused = true;
+        clearTimeout(webcamTimer);
+        render();
+      });
       sec.querySelectorAll("[data-cam]").forEach(btn =>
-        btn.addEventListener("click", () => { webcamIndex = Number(btn.dataset.cam); render(); }));
+        btn.addEventListener("click", () => {
+          webcamIndex = Number(btn.dataset.cam);
+          webcamPaused = false;
+          render();
+          scheduleWebcamCarousel();
+        }));
     };
+    webcamRender = render;
     render();
     holder.appendChild(sec);
+  } else {
+    webcamRender = null;
   }
   const order = ["home","lago_aria","fine_settimana","webcam","calendario","attivita","config"];
   const pages = [];
@@ -124,13 +162,16 @@ try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
-  page = Math.min(Math.max(0, HASHES.length - 1), Math.max(0, next));
+  const target = Math.min(Math.max(0, HASHES.length - 1), Math.max(0, next));
+  if (target !== page) webcamPaused = false;
+  page = target;
   track.style.transform = `translateX(${-page * 100}vw)`;
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
   if (fromUser) { restartAutoHome(); scheduleAutoSlide(); }
   const sb = $("#scroll-buttons");
   if (sb) sb.hidden = HASHES[page] !== "#config";
+  scheduleWebcamCarousel();
 }
 /* Manutenzione dal touch: niente tastiera sul pannello. */
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
@@ -189,7 +230,9 @@ function autoSlideBlocked() {
 function scheduleAutoSlide() {
   clearTimeout(autoSlideTimer);
   if (!config?.display?.auto_slide_enabled) return;
-  const seconds = Math.min(120, Math.max(5, config.display.auto_slide_seconds ?? 15));
+  const base = Math.min(120, Math.max(5, config.display.auto_slide_seconds ?? 15));
+  const seconds = HASHES[page] === "#webcam"
+    ? base * Math.max(1, webcamCount) : base;
   autoSlideTimer = setTimeout(() => {
     if (!autoSlideBlocked()) {
       const total = HASHES.length;
@@ -465,6 +508,7 @@ async function loadState() {
     renderHomeLakeAir(state);
     renderWeekend(state.weather);
     buildPages(config.modules || {}, state.webcams || []);
+    scheduleWebcamCarousel();
     renderCalendar(state.calendar);
     renderTasks(state.tasks);
     applyNightMode();

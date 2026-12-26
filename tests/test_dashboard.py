@@ -95,6 +95,21 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_settings(config, {"display.auto_slide_seconds": 300})
 
+    def test_webcam_carousel_and_config_scroll_space(self):
+        root = Path(__file__).resolve().parent.parent
+        js = (root / "static" / "app.js").read_text(encoding="utf-8")
+        css = (root / "static" / "style.css").read_text(encoding="utf-8")
+        # Carrellata webcam: avanza da sola, pausa al tocco sulla foto,
+        # permanenza pagina = N webcam x tempo di transizione.
+        self.assertIn("scheduleWebcamCarousel", js)
+        self.assertIn("webcamPaused = true", js)
+        self.assertIn("base * Math.max(1, webcamCount)", js)
+        self.assertIn("webcam-bar", js)
+        # Tasti ▲▼ Config: spazio riservato a destra, nessuna regola
+        # successiva deve annullarlo (causa della sovrapposizione).
+        self.assertIn("#config-list { padding-right: 72px; }", css)
+        self.assertNotIn("#config-list, #next-days, #task-list { padding-right: 6px; }", css)
+
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))
         self.assertNotIn("credentials_path", json.dumps(public))
