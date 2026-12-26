@@ -268,7 +268,7 @@ class Dashboard:
 
 def make_handler(dashboard: Dashboard):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "DashboardRPI/0.1"
+        server_version = "DashboardHome/0.1"
 
         def log_message(self, fmt, *args):  # log essenziali, niente rumore
             sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))

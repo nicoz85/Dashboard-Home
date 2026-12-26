@@ -1,4 +1,6 @@
-# Dashboard RPi
+# Dashboard Home
+
+Versione casalinga per Nico e Cristina, da provare su Raspberry Pi con display touch. Punto di partenza copiato da Dashboard-RPi il 26 dicembre 2026, da adattare insieme: per ora mantiene design touch-first 800×480 e ciclo di vita solo touch (avvio, uscita, aggiornamento, impostazioni e risveglio senza tastiera).
 
 Una dashboard da scrivania calma e essenziale per un **Raspberry Pi 3 con pannello touch originale da 7"** (800×480), da tenere sotto il monitor, davanti alla tastiera.
 
