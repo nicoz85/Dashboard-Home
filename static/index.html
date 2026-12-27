@@ -68,10 +68,12 @@
       <section class="page" data-view="fine_settimana" aria-label="Meteo">
         <header class="page-head"><h1>Meteo</h1><span class="muted small">Como · 7 giorni</span></header>
         <div class="meteo-grid">
-          <div id="meteo-today" class="meteo-today"><p class="empty">Caricamento…</p></div>
+          <div class="meteo-left">
+            <div id="meteo-today" class="meteo-today"><p class="empty">Caricamento…</p></div>
+            <div id="weekend-source" class="source-line"></div>
+          </div>
           <div id="meteo-days" class="meteo-days"></div>
         </div>
-        <div id="weekend-source" class="source-line"></div>
       </section>
 
       <!-- Le pagine webcam vengono inserite qui dal JavaScript,

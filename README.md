@@ -10,7 +10,7 @@ Pagine, si cambia con swipe o toccando la navigazione in basso:
    di pioggia, alba e tramonto, prossimi impegni e attività.
 2. **Lago e aria** — livello del Lago di Como con tendenza 24 ore (ARPA
    Lombardia), qualità dell'aria, PM, pollini e UV (Open-Meteo CAMS).
-3. **Meteo** — oggi in grande e previsione di 7 giorni a Como, con sabato e domenica evidenziati.
+3. **Meteo** — oggi in grande con la data e previsione di 7 giorni a Como, ogni riga con la sua data (es. dom 27/12), condizione, min–max e pioggia in percentuale; sabato e domenica evidenziati.
 4. **Webcam** — scatti Valtline del lago, una pagina piena per ogni webcam
    selezionata in Config (di default Brunate, Sala Comacina, Tremezzo).
    Solo fotografie aggiornate ogni pochi minuti, niente video.

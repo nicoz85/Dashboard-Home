@@ -371,27 +371,42 @@ function renderWeekend(weather) {
   const days = (weather?.days || []).slice(0, 7);
   const todayEl = $("#meteo-today"), daysEl = $("#meteo-days");
   if (!todayEl || !daysEl) return;
+  const short = {"Parzialmente nuvoloso":"Nuvoloso", "Quasi sereno":"Sereno",
+    "Nebbia con brina":"Nebbia", "Pioviggine leggera":"Pioviggine",
+    "Pioviggine intensa":"Pioviggine", "Pioggia leggera":"Pioggia",
+    "Pioggia intensa":"Pioggia", "Pioggia gelata":"Pioggia",
+    "Neve leggera":"Neve", "Neve intensa":"Neve",
+    "Rovesci leggeri":"Rovesci", "Rovesci intensi":"Rovesci",
+    "Rovesci di neve":"Neve", "Rovesci di neve intensi":"Neve",
+    "Temporale con grandine":"Temporale", "Meteo variabile":"Variabile"};
+  const cond = (label) => short[label] || label || "—";
+  const wdShort = ["dom","lun","mar","mer","gio","ven","sab"];
+  const fmtDate = (iso) => {
+    const d = new Date(iso + "T12:00:00");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    return {text: `${wdShort[d.getDay()]} ${dd}/${mm}`, wd: d.getDay()};
+  };
   if (!weather?.available || !days.length) {
     todayEl.innerHTML = `<p class="empty">Previsione non disponibile ora. Riprovo da solo.</p>`;
     daysEl.innerHTML = "";
   } else {
     const t = days[0];
     todayEl.innerHTML =
-      `<h2>Oggi</h2><div class="meteo-temp">${Math.round(weather.temperature)}°</div>` +
-      `<div class="meteo-cond">${esc(weather.label)}</div>` +
+      `<h2>Oggi · ${fmtDate(t.date).text}</h2><div class="meteo-temp">${Math.round(weather.temperature)}°</div>` +
+      `<div class="meteo-cond">${esc(cond(weather.label))}</div>` +
       `<div class="muted">min ${Math.round(t.min)}° · max ${Math.round(t.max)}°</div>` +
       `<div class="muted">pioggia ${t.rain_probability ?? "—"}%` +
       (weather.humidity != null ? ` · umidità ${Math.round(weather.humidity)}%` : "") + `</div>`;
-    const names = ["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
-    daysEl.innerHTML = days.map((d, i) => {
-      const date = new Date(d.date + "T12:00:00");
-      const wd = date.getDay();
-      const name = i === 0 ? "Oggi" : i === 1 ? "Domani" : names[wd];
-      const cls = (wd === 6 || wd === 0) ? " meteo-row weekend" : " meteo-row";
-      return `<div class="${cls}"><span class="meteo-day">${name}</span>` +
-        `<span class="meteo-label">${esc(d.label)}</span>` +
+    const head = `<div class="meteo-row meteo-head"><span>Data</span><span>Condizione</span>` +
+      `<span class="meteo-minmax">Min–Max</span><span class="meteo-rain">Pioggia</span></div>`;
+    daysEl.innerHTML = head + days.map((d, i) => {
+      const f = fmtDate(d.date);
+      const cls = "meteo-row" + ((f.wd === 6 || f.wd === 0) ? " weekend" : "") + (i === 0 ? " today" : "");
+      return `<div class="${cls}"><span class="meteo-day">${f.text}</span>` +
+        `<span class="meteo-label">${esc(cond(d.label))}</span>` +
         `<span class="meteo-minmax">${Math.round(d.min)}–${Math.round(d.max)}°</span>` +
-        `<span class="meteo-rain">pioggia ${d.rain_probability ?? "—"}%</span></div>`;
+        `<span class="meteo-rain">${d.rain_probability ?? "—"}%</span></div>`;
     }).join("");
   }
   $("#weekend-source").textContent = "Fonte: Open-Meteo · Como" +

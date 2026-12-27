@@ -420,16 +420,22 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .sky-side { display: grid; gap: 18px; }
 .sky-side .block h2 { margin-bottom: 6px; }
 
-/* Pagina Meteo 7 giorni: oggi a sinistra, righe a destra. */
-.meteo-grid { flex: 1; display: grid; grid-template-columns: 250px 1fr; gap: 40px; align-items: center; min-height: 0; }
-.meteo-today { font-size: 18px; line-height: 1.5; }
-.meteo-temp { font-family: var(--serif); font-size: 92px; line-height: 1; margin: 10px 0 4px; }
+/* Pagina Meteo 7 giorni: oggi a sinistra, 7 righe a destra, data sempre. */
+.meteo-grid { flex: 1; display: grid; grid-template-columns: 230px 1fr; gap: 36px; min-height: 0; }
+.meteo-left { display: flex; flex-direction: column; justify-content: space-between; min-height: 0; padding: 6px 0 2px; }
+.meteo-left .source-line { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 12px; line-height: 1.45; }
+.meteo-today { font-size: 17px; line-height: 1.5; }
+.meteo-temp { font-family: var(--serif); font-size: 84px; line-height: 1; margin: 12px 0 4px; }
 .meteo-cond { font-size: 21px; margin-bottom: 6px; }
-.meteo-days { display: flex; flex-direction: column; }
-.meteo-row { display: grid; grid-template-columns: 105px 1fr 92px 105px; gap: 12px; align-items: baseline;
-  padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 17px; }
+.meteo-days { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.meteo-row { display: grid; grid-template-columns: 102px 1fr 84px 64px; gap: 12px; align-items: center;
+  height: 38px; flex: none; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 17px; }
+.meteo-row.meteo-head { height: 26px; border-bottom: none; font-size: 11px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.meteo-row.meteo-head .meteo-minmax, .meteo-row.meteo-head .meteo-rain { font-size: 11px; }
 .meteo-row.weekend { background: var(--paper-soft); border-radius: 8px; }
-.meteo-day { font-weight: 600; }
-.meteo-label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meteo-minmax { font-size: 20px; text-align: right; }
-.meteo-rain { color: var(--muted); text-align: right; }
+.meteo-row.today .meteo-day { color: var(--accent); }
+.meteo-day { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meteo-label { color: var(--muted); white-space: nowrap; }
+.meteo-minmax { font-size: 19px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meteo-rain { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -672,3 +672,8 @@ class MeteoPageTests(unittest.TestCase):
         self.assertIn("<h1>Meteo</h1>", index)
         self.assertIn('fine_settimana:"Meteo"', app)
         self.assertIn("umidità", app)
+        # Pagina Meteo rifatta: data sempre in ogni riga, mai solo
+        # "Domani"/giorno della settimana, pioggia come sola percentuale.
+        self.assertIn("fmtDate", app)
+        self.assertNotIn('"Domani"', app.split("function renderWeekend")[1].split("function calendarList")[0])
+        self.assertIn("meteo-head", app)
