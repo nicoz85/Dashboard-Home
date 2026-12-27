@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard Home</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261227-aggiornamento">
 </head>
 <body>
   <div id="dimmer" aria-hidden="true"></div>
@@ -166,7 +166,11 @@
       <h1 id="maintenance-title">Esci dalla dashboard?</h1>
       <div class="leave-lines">Torni al desktop del Raspberry. Per rientrare, tocca il collegamento Dashboard Home sul desktop.</div>
       <div class="leave-lines" id="maintenance-version">Versione in esecuzione: …</div>
-      <div class="leave-lines" id="maintenance-result"></div>
+      <div class="leave-lines" id="maintenance-result" aria-live="polite"></div>
+      <div id="maintenance-update-log" class="update-log" hidden>
+        <div class="update-log-title">Ultime righe del registro (data/update.log)</div>
+        <pre id="maintenance-update-log-lines"></pre>
+      </div>
       <div class="leave-actions">
         <button type="button" id="maintenance-check">Verifica repository</button>
         <button type="button" id="maintenance-update" class="primary" hidden>Aggiorna e riavvia</button>
@@ -196,6 +200,6 @@
   </div>
 
   <nav id="nav" aria-label="Pagine"></nav>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261227-aggiornamento"></script>
 </body>
 </html>

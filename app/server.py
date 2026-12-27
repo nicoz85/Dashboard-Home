@@ -37,6 +37,8 @@ from app.home_data import HomeDataService
 from app.sky import SkyService
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
+from app.update_runner import is_running as update_is_running
+from app.update_runner import launch_update, read_status as read_update_status
 from app.weather import WeatherService
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -150,8 +152,9 @@ class Dashboard:
         else:
             result = {"available": True, "ok": True,
                       "message": "Aggiornamento disponibile su GitHub. "
-                                 "Quando vuoi, aggiorna dal desktop con "
-                                 "\u201cAggiorna Dashboard Home\u201d."}
+                                 "Quando vuoi, tocca il pulsante di "
+                                 "aggiornamento qui sotto: vedrai le fasi "
+                                 "e l'esito senza uscire dalla dashboard."}
         try:
             self.data_dir.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(json.dumps(
@@ -160,6 +163,41 @@ class Dashboard:
         except OSError:
             pass
         return result
+
+    def update_run_status(self) -> dict:
+        """Fase/esito dell'ultimo aggiornamento + ultime righe di registro."""
+        return read_update_status(self.data_dir)
+
+    def start_update(self) -> dict:
+        """Avvia l'aggiornamento fuori dal servizio, con stato visibile."""
+        if update_is_running(self.data_dir):
+            current = self.update_run_status()
+            return {"ok": True, "running": True,
+                    "message": "Aggiornamento gia' in corso: "
+                               + current.get("message", ""),
+                    "status": current}
+        check = self.update_status(force=True)
+        if not check.get("available"):
+            return {"ok": False, "running": False,
+                    "message": check.get("message", "Nessun aggiornamento."),
+                    "status": self.update_run_status()}
+        port = int(self.config.get("server", {}).get("port", 8767))
+        try:
+            launched = launch_update(PROJECT_ROOT, self.data_dir, port)
+        except OSError as exc:
+            from app.update_runner import write_status
+            message = ("Aggiornamento non avviato: non riesco a far "
+                       "partire lo script sul Raspberry. Esci al desktop "
+                       "e tocca «Aggiorna Dashboard Home», poi "
+                       "riapri la dashboard e controlla qui la versione.")
+            write_status(self.data_dir, "error", message, ok=False,
+                         error=f"{message} ({exc})")
+            return {"ok": False, "running": False, "message": message,
+                    "status": self.update_run_status()}
+        return {"ok": True, "running": True, "mode": launched["mode"],
+                "message": "Aggiornamento avviato: segui le fasi qui "
+                           "sotto, non chiudere la dashboard.",
+                "status": self.update_run_status()}
 
     def backup(self, restore: bool) -> dict:
         """Backup locale senza segreti: file in home e copia in data/.
@@ -319,6 +357,8 @@ def make_handler(dashboard: Dashboard):
             path = urlparse(self.path).path
             if path == "/api/health":
                 return self.send_json({"ok": True})
+            if path == "/api/update/status":
+                return self.send_json(dashboard.update_run_status())
             if path == "/api/online":
                 return self.send_json(dashboard.connectivity.online())
             if path == "/api/settings":
@@ -393,23 +433,11 @@ def make_handler(dashboard: Dashboard):
                         "Meteo non disponibile: Open-Meteo non "
                         "raggiungibile (rete assente o servizio giù)."})
                 if path == "/api/update/run":
-                    status = dashboard.update_status(force=True)
-                    if not status.get("available"):
-                        return self.send_json({"ok": False, "message":
-                            status.get("message", "Nessun aggiornamento.")})
-                    # Processo distaccato: lo script riavvia il servizio
-                    # (cioe' anche questo backend), quindi deve sopravvivere
-                    # alla nostra chiusura. La pagina resta aperta e si
-                    # ricarica da sola quando il servizio torna.
-                    dashboard.data_dir.mkdir(parents=True, exist_ok=True)
-                    log = open(dashboard.data_dir / "update.log", "ab")
-                    subprocess.Popen(
-                        ["bash", str(PROJECT_ROOT / "scripts" / "update.sh")],
-                        stdout=log, stderr=subprocess.STDOUT,
-                        start_new_session=True, close_fds=True)
-                    return self.send_json({"ok": True, "message":
-                        "Aggiornamento avviato: la dashboard si riavvia "
-                        "da sola tra pochi secondi, non chiuderla."})
+                    # Lo script gira fuori da questo servizio
+                    # (systemd-run --user o processo distaccato): il
+                    # riavvio di dashboard-home non puo' ucciderlo.
+                    # Fasi ed esito: GET /api/update/status.
+                    return self.send_json(dashboard.start_update())
                 if path == "/api/check/google":
                     status = google_status(dashboard.config)
                     if status["connected"]:

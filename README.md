@@ -51,5 +51,9 @@ bash scripts/install.sh
 ```
 
 Poi tocca il collegamento **Dashboard Home** sul desktop.
-Aggiornamento: Config → Verifiche → Aggiornamenti dashboard → Aggiorna ora,
-oppure collegamento **Aggiorna Dashboard Home** sul desktop.
+Aggiornamento: tre puntini → Verifica repository → Aggiorna e riavvia
+(oppure Config → Verifiche → Aggiornamenti dashboard → Aggiorna ora):
+le fasi Scarico da GitHub / Riavvio servizio / Aspetto che torni, i
+secondi trascorsi, l'esito e le ultime righe di `data/update.log` si
+vedono dal touch, senza attesa muta. In alternativa collegamento
+**Aggiorna Dashboard Home** sul desktop.

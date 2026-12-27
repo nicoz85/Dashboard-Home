@@ -37,6 +37,9 @@ WorkingDirectory=$PROJECT_DIR
 ExecStart=/usr/bin/python3 $PROJECT_DIR/app/server.py
 Restart=on-failure
 RestartSec=3
+# Solo il processo principale: un aggiornamento avviato dal touch
+# (systemd-run o distaccato) non deve morire col riavvio del servizio.
+KillMode=process
 
 [Install]
 WantedBy=default.target

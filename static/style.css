@@ -439,3 +439,33 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .meteo-label { color: var(--muted); white-space: nowrap; }
 .meteo-minmax { font-size: 19px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .meteo-rain { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- Manutenzione: aggiornamento con fasi e registro ---------- */
+/* A 800x480 la scheda deve stare tutta a schermo col touch: titolo piu'
+   piccolo, scheda scorrevole col dito, registro compatto. */
+#maintenance { padding: 12px 38px calc(var(--nav-h) + 8px); }
+#maintenance .leave-card {
+  max-height: calc(100vh - var(--nav-h) - 20px);
+  overflow-y: auto; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding-right: 4px;
+}
+#maintenance .leave-card::-webkit-scrollbar { display: none; }
+#maintenance .leave-card h1 { font-size: 30px; margin: 2px 0 6px; }
+#maintenance .leave-lines { font-size: 15px; line-height: 1.35; }
+#maintenance .leave-actions { margin-top: 10px; }
+#maintenance .leave-actions button { min-height: 48px; padding: 10px 20px; }
+#maintenance-result { min-height: 24px; font-variant-numeric: tabular-nums; }
+.update-log { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.update-log-title { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.update-log pre {
+  margin: 6px 0 0; font-size: 11.5px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word; color: var(--muted);
+  max-height: 58px; overflow-y: auto; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.update-log pre::-webkit-scrollbar { display: none; }
+.config-update-log pre { max-height: 88px; }
+
+.config-check-result { white-space: pre-line; }
+#maintenance-result { white-space: pre-line; }

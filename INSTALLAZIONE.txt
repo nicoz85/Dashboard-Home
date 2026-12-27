@@ -285,14 +285,58 @@ aprire. Per uscire: Config oppure tre puntini in basso, poi
 AGGIORNARE LA DASHBOARD
 -----------------------
 
-Quando il progetto su GitHub viene aggiornato, sul Raspberry Pi basta
-eseguire questo unico comando:
+Modo normale, tutto dal touch senza tastiera:
+
+1. Tocca i tre puntini in basso a destra (manutenzione).
+2. Tocca "Verifica repository": se c'e' un aggiornamento compare il
+   pulsante "Aggiorna e riavvia".
+3. Toccalo e resta su questa pagina. Vedrai le fasi con i secondi
+   trascorsi, una dopo l'altra:
+
+     Scarico da GitHub
+     Riavvio servizio
+     Aspetto che torni
+     Aggiornamento riuscito (oppure l'errore, in parole semplici)
+
+   Mentre il servizio si riavvia la dashboard puo' non rispondere per
+   qualche secondo: e' normale, la pagina lo dice e continua a
+   controllare da sola. A esito riuscito la pagina si ricarica da sola
+   dopo pochi secondi con la nuova versione; la versione in esecuzione
+   si legge sempre in alto nella manutenzione.
+   Lo stesso aggiornamento si puo' lanciare anche da Config, Verifiche,
+   Aggiornamenti dashboard, "Aggiorna ora", con le stesse fasi.
+
+Tempi massimi, cosi' niente resta bloccato in silenzio:
+
+- lo scarico da GitHub viene interrotto dopo 60 secondi se GitHub non
+  risponde, con un messaggio che dice di controllare la connessione;
+- la pagina aspetta al massimo 180 secondi in tutto: scaduti, il
+  pulsante torna attivo e il messaggio dice esattamente cosa toccare
+  (di nuovo la verifica, oppure uscire al desktop e toccare
+  "Aggiorna Dashboard Home", oppure riavviare il Raspberry).
+
+Registro visibile dal touch: nella manutenzione, sotto l'esito, ci sono
+le ultime righe del registro dell'ultimo aggiornamento
+(data/update.log). Restano li' anche dopo un aggiornamento fatto dal
+desktop, cosi' si puo' leggere cosa e' successo senza terminale. La fase
+e l'esito sono anche nel file data/update-status.json.
+
+Lo script di aggiornamento gira fuori dal servizio dashboard-home
+(unita' transitoria systemd-run --user, oppure processo distaccato se
+systemd-run non e' disponibile): il riavvio del servizio non puo'
+ucciderlo a meta'. Il successo viene dichiarato solo dopo che la
+dashboard risponde di nuovo al controllo /api/health con la nuova
+versione in esecuzione.
+
+Alternative, se dalla dashboard non si riesce:
+
+- collegamento "Aggiorna Dashboard Home" sul desktop (solo touch):
+  scarica, riavvia il servizio e riapre la dashboard; in caso di errore
+  mostra una finestra chiudibile col tocco e lascia esito e registro
+  nella manutenzione;
+- da terminale, l'unico comando:
 
     bash scripts/update.sh
-
-Lo script scarica l'ultima versione e riavvia il servizio. Se la
-grafica a schermo non si aggiorna subito, riavviare il Raspberry Pi
-oppure uscire dal tutto schermo dai tre puntini in basso e rilanciare kiosk.sh.
 
 La configurazione locale (config.json) e le attivita' salvate sul
 Raspberry Pi non vengono cancellate durante l'aggiornamento. Le nuove
@@ -300,7 +344,7 @@ impostazioni aggiunte nelle versioni successive valgono comunque con i
 loro valori predefiniti, anche se config.json e' di una versione
 precedente.
 
-Se lo script segnala modifiche locali o un errore, non forzare
+Se il messaggio segnala modifiche locali o un errore, non forzare
 l'aggiornamento con altri comandi: fermarsi e chiedere aiuto, cosi' non
 si rischia di perdere dati o configurazioni.
 
@@ -392,6 +436,22 @@ Dashboard non raggiungibile o pagina bianca:
 
     journalctl --user -u dashboard-home -n 50
 
+Aggiornamento bloccato o pagina nuova comparsa solo dopo:
+
+- aprire i tre puntini: esito dell'ultimo aggiornamento e ultime righe
+  del registro (data/update.log) sono li', anche se l'aggiornamento e'
+  stato fatto dal desktop;
+- toccare "Verifica repository": se dice che la dashboard e' aggiornata
+  ma a schermo c'e' ancora la pagina vecchia, uscire al desktop dai tre
+  puntini e riaprire "Dashboard Home";
+- se segnala ancora l'aggiornamento, toccare "Aggiorna e riavvia" e
+  seguire le fasi (Scarico da GitHub, Riavvio servizio, Aspetto che
+  torni): dopo 180 secondi senza esito il pulsante torna attivo e il
+  messaggio dice cosa fare;
+- se la dashboard non risponde piu', uscire al desktop e toccare
+  "Aggiorna Dashboard Home"; se anche cosi' non torna, riavvia il
+  Raspberry e ricontrolla versione e registro dai tre puntini.
+
 Meteo non disponibile:
 
 - controllare la connessione a Internet;
@@ -478,7 +538,8 @@ diversi. Non confonderli:
    attivita' locali, marcatori di migrazione e stato locale e, solo
    se gia' presenti sul Raspberry, i file delle credenziali Google.
    Cache e registri rigenerabili (meteo, aria, lago, cielo, controlli
-   aggiornamento) sono esclusi: si riscaricano da soli.
+   aggiornamento, data/update.log e data/update-status.json)
+   sono esclusi: si riscaricano da soli.
    Nel file ci sono anche le istruzioni di ripristino.
 
    ATTENZIONE: il backup completo puo' contenere chiavi e dati

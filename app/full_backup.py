@@ -10,7 +10,8 @@ presenti sul Pi, i file delle credenziali Google nelle posizioni
 previste dalla configurazione.
 
 Cache e log rigenerabili (meteo/aria/lago/cielo in memoria,
-update-check.json, update.log) sono esclusi di proposito.
+update-check.json, update.log,
+update-status.json) sono esclusi di proposito.
 
 ATTENZIONE: il file puo' contenere chiavi e dati personali. Va
 conservato in un posto privato e MAI messo su GitHub, in un
@@ -158,7 +159,7 @@ def build_full_backup(config: dict, *, tasks: list, data_dir: Path,
         },
         "esclusi_perche_rigenerabili": [
             "cache meteo/aria/lago/cielo (in memoria, si riscaricano)",
-            "data/update-check.json e data/update.log",
+            "data/update-check.json, data/update.log e data/update-status.json",
             "codice e file del repository GitHub",
         ],
     }
