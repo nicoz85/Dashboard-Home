@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard Home</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261227-aggiornamento">
+  <link rel="stylesheet" href="/static/style.css?v=20261227-stelle">
 </head>
 <body>
   <div id="dimmer" aria-hidden="true"></div>
@@ -107,6 +107,22 @@
         <div class="source-line">Calcoli locali, precisione indicativa da dashboard · dati orbitali CelesTrak</div>
       </section>
 
+      <section class="page stelle-page" data-view="stelle" aria-label="Stelle sopra Como">
+        <div class="stelle-map-wrap">
+          <div id="stars-map" role="img" aria-label="Mappa circolare delle costellazioni sopra Como adesso, est a sinistra e ovest a destra"></div>
+        </div>
+        <aside class="stelle-side">
+          <h1>Stelle</h1>
+          <div id="stars-when" class="stelle-when">Como · caricamento…</div>
+          <div id="stars-note" class="stelle-note"></div>
+          <h2>Si vedono meglio adesso</h2>
+          <ul id="stars-best" class="stelle-best"><li>Caricamento…</li></ul>
+          <div id="stars-bodies" class="stelle-bodies"></div>
+          <div class="stelle-hint">Nord in alto · Est a sinistra · Ovest a destra, come guardando in su.</div>
+          <div id="stars-source" class="stelle-source"></div>
+        </aside>
+      </section>
+
       <section class="page" data-view="calendario" aria-label="Calendario">
         <header class="page-head">
           <h1>Calendario</h1>
@@ -200,6 +216,6 @@
   </div>
 
   <nav id="nav" aria-label="Pagine"></nav>
-  <script src="/static/app.js?v=20261227-aggiornamento"></script>
+  <script src="/static/app.js?v=20261227-stelle"></script>
 </body>
 </html>

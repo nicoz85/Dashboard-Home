@@ -47,6 +47,8 @@ DEFAULT_CONFIG = {
         "fine_settimana": True,
         "webcam": True,
         "cielo": True,
+        # Mappa circolare delle stelle sopra Como (sempre scura).
+        "stelle": True,
         "calendario": True,
         # Attivita spenta di default: libera spazio nella barra pagine;
         # riattivabile da Config, dati conservati.

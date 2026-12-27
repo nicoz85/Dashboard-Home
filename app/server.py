@@ -35,6 +35,7 @@ from app.full_backup import (MAX_RESTORE_BYTES, backup_filename,
 from app.holidays import italian_holidays
 from app.home_data import HomeDataService
 from app.sky import SkyService
+from app.stars import StarsService
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.update_runner import is_running as update_is_running
@@ -58,6 +59,7 @@ class Dashboard:
         self.connectivity = ConnectivityService()
         self.home = HomeDataService(config)
         self.sky = SkyService(config)
+        self.stars = StarsService(config)
         self.data_dir = data_dir
         self.display = DisplayControl(data_dir)
 
@@ -311,6 +313,7 @@ class Dashboard:
             "lake": self.home.lake(),
             "webcams": self.home.webcams(),
             "sky": self.sky.sky(),
+            "stars": self.stars.stars(),
             "google": google_status(self.config),
         }
 

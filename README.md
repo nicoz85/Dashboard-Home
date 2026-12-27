@@ -14,11 +14,24 @@ Pagine, si cambia con swipe o toccando la navigazione in basso:
 4. **Webcam** — scatti Valtline del lago, una pagina piena per ogni webcam
    selezionata in Config (di default Brunate, Sala Comacina, Tremezzo).
    Solo fotografie aggiornate ogni pochi minuti, niente video.
-5. **Calendario** — agenda e festività italiane calcolate in locale,
+5. **Cielo di stasera** — Luna (fase, sorge/cala), pianeti dopo il
+   tramonto, prossimo passaggio visibile della Stazione Spaziale e
+   prossimo sciame di stelle cadenti (calcoli locali, dati orbitali
+   CelesTrak).
+6. **Stelle** — mappa circolare sempre scura delle costellazioni sopra
+   Como in questo momento, calcolata in locale: nord in alto, est a
+   sinistra e ovest a destra come guardando in su, nomi solo delle
+   costellazioni principali, colonna laterale con data/ora e quelle
+   che si vedono meglio adesso, Luna e pianeti se sopra l'orizzonte.
+   Stelle brillanti J2000 in selezione manuale del progetto (non il
+   catalogo HYG), linee tradizionali. Accendibile/spegnibile in
+   Config → Pagine → Pagina Stelle; entra in scorrimento automatico
+   e modalità quadro serale. La scheda Cielo resta separata.
+7. **Calendario** — agenda e festività italiane calcolate in locale,
    Sant'Abbondio e Sant'Ambrogio compresi. Google non ancora collegato:
    lo dichiara, senza dati demo.
-6. **Attività** — lista da fare locale, aggiunta/spunta/eliminazione dal touch.
-7. **Config** — pagine e webcam attive, sfondo Automatico/E-ink/Nero,
+8. **Attività** — lista da fare locale, aggiunta/spunta/eliminazione dal touch.
+9. **Config** — pagine e webcam attive, sfondo Automatico/E-ink/Nero,
    luminosità, attenuazione serale e standby, verifiche delle fonti in
    parole semplici, versione e aggiornamento, uscita al desktop.
 

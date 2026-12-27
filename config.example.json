@@ -41,6 +41,8 @@
     "lago_aria": true,
     "fine_settimana": true,
     "webcam": true,
+    "cielo": true,
+    "stelle": true,
     "calendario": true,
     "attivita": true
   },

@@ -898,3 +898,127 @@ class UpdateMaintenanceTests(unittest.TestCase):
                 (clone / "data/update-status.json").read_text())
             self.assertIn("non ha risposto entro 60 secondi",
                           status["message"])
+
+
+class StellePageTests(unittest.TestCase):
+    """Pagina Stelle: mappa circolare sopra Como, sempre scura."""
+
+    def _map(self, dt):
+        from app.stars import star_map
+        return star_map(dt.replace(tzinfo=ZoneInfo("Europe/Rome")))
+
+    def test_catalog_integrity(self):
+        from app.star_catalog import CONSTELLATIONS, STARS
+        names = [s[0] for s in STARS]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertGreaterEqual(len(STARS), 180)
+        for _name, ra_h, dec, _mag, key in STARS:
+            self.assertTrue(0 <= ra_h < 24)
+            self.assertTrue(-90 <= dec <= 90)
+            self.assertIn(key, CONSTELLATIONS)
+        for _label, _prom, pairs in CONSTELLATIONS.values():
+            for a, b in pairs:
+                self.assertIn(a, names)
+                self.assertIn(b, names)
+
+    def test_projection_cardinals_east_left_west_right(self):
+        from app.stars import CENTER, project
+        # Convenzione celeste: est a sinistra, ovest a destra.
+        self.assertLess(project(0, 90)[0], CENTER)    # est
+        self.assertGreater(project(0, 270)[0], CENTER)  # ovest
+        self.assertLess(project(0, 0)[1], CENTER)     # nord in alto
+        self.assertGreater(project(0, 180)[1], CENTER)  # sud in basso
+        self.assertEqual(project(90, 123), (CENTER, CENTER))  # zenit
+
+    def test_winter_evening_map(self):
+        m = self._map(datetime(2026, 12, 27, 21, 30))
+        self.assertTrue(m["available"])
+        self.assertEqual(m["date_label"], "27/12/2026")
+        self.assertEqual(m["time_label"], "21:30")
+        self.assertLess(m["sun_altitude_deg"], -12)
+        names = {s["name"] for s in m["stars"]}
+        self.assertIn("Betelgeuse", names)      # Orione in cielo
+        self.assertIn("Stella Polare", names)
+        polaris = next(s for s in m["stars"]
+                       if s["name"] == "Stella Polare")
+        # Da Como la Polare sta a circa 46 gradi, verso nord.
+        self.assertTrue(43 <= polaris["altitude_deg"] <= 49)
+        self.assertTrue(polaris["azimuth_deg"] >= 350
+                        or polaris["azimuth_deg"] <= 10)
+        labels = [l["name"] for l in m["labels"]]
+        self.assertIn("Orione", labels)
+        self.assertLessEqual(len(labels), 13)
+        self.assertTrue(m["best"])
+        self.assertLessEqual(len(m["best"]), 4)
+        for b in m["best"]:
+            self.assertIn("where", b)
+        # Fonte onesta: selezione manuale, niente HYG dichiarato.
+        self.assertIn("selezione manuale", m["source"])
+        self.assertNotIn("HYG", m["source"])
+
+    def test_labels_do_not_overlap(self):
+        from app.stars import _label_box, _overlaps
+        for dt in (datetime(2026, 12, 27, 21, 30),
+                   datetime(2026, 7, 15, 22, 30),
+                   datetime(2026, 4, 15, 22, 0),
+                   datetime(2026, 10, 15, 21, 0)):
+            m = self._map(dt)
+            boxes = [_label_box(l["x"], l["y"], l["name"])
+                     for l in m["labels"]]
+            for i, a in enumerate(boxes):
+                for b in boxes[i + 1:]:
+                    self.assertFalse(_overlaps(a, b),
+                                     f"{dt}: etichette sovrapposte")
+
+    def test_daylight_note_and_no_daytime_planets(self):
+        m = self._map(datetime(2026, 12, 27, 12, 0))
+        self.assertIn("ancora chiaro", m["light_note"])
+        self.assertEqual([b for b in m["bodies"]
+                          if b["kind"] == "pianeta"], [])
+
+    def test_toggle_default_on_and_editable(self):
+        self.assertTrue(DEFAULT_CONFIG["modules"]["stelle"])
+        config = copy.deepcopy(DEFAULT_CONFIG)
+        values = apply_settings(config, {"modules.stelle": False})
+        self.assertFalse(values["modules.stelle"])
+        self.assertFalse(config["modules"]["stelle"])
+        # Config vecchia senza la chiave: il default la accende.
+        merged = deep_merge(DEFAULT_CONFIG, {"modules": {"cielo": True}})
+        self.assertTrue(merged["modules"]["stelle"])
+
+    def test_page_wiring_rotation_and_config(self):
+        root = Path(__file__).resolve().parent.parent
+        index = (root / "static/index.html").read_text(encoding="utf-8")
+        app = (root / "static/app.js").read_text(encoding="utf-8")
+        css = (root / "static/style.css").read_text(encoding="utf-8")
+        # Pagina presente, Cielo resta una scheda separata.
+        self.assertIn('data-view="stelle"', index)
+        self.assertIn('data-view="cielo"', index)
+        self.assertIn("<h1>Stelle</h1>", index)
+        self.assertIn("Si vedono meglio adesso", index)
+        # Ordine pagine: Stelle dopo Cielo, quindi entra da sola in
+        # scorrimento automatico e modalita' quadro (girano su HASHES).
+        self.assertIn('"cielo","stelle","calendario"', app)
+        self.assertIn('stelle:"Stelle"', app)
+        self.assertIn("renderStars(state.stars)", app)
+        # Toggle in Config e pagina sempre scura.
+        self.assertIn('key: "modules.stelle", label: "Pagina Stelle"', app)
+        self.assertIn(".page.stelle-page", css)
+        self.assertIn("background: #070b14", css)
+        self.assertIn("stars-active", app)
+        # Niente link esterni nella pagina Stelle.
+        stelle_html = index.split('data-view="stelle"')[1].split("</section>")[0]
+        self.assertNotIn("http", stelle_html)
+        self.assertNotIn("<a ", stelle_html)
+
+    def test_state_includes_stars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dash = Dashboard(copy.deepcopy(DEFAULT_CONFIG),
+                             data_dir=Path(tmp))
+            # Niente rete nei test: la mappa e' un calcolo locale.
+            stars = dash.stars.stars(
+                datetime(2026, 12, 27, 21, 30,
+                         tzinfo=ZoneInfo("Europe/Rome")))
+            self.assertTrue(stars["available"])
+            self.assertGreater(len(stars["stars"]), 80)
+            self.assertGreater(len(stars["lines"]), 50)

@@ -469,3 +469,61 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 
 .config-check-result { white-space: pre-line; }
 #maintenance-result { white-space: pre-line; }
+
+/* ---------- Pagina Stelle: sempre scura, in ogni tema ---------- */
+.page.stelle-page {
+  background: #070b14; color: #dbe4f0;
+  padding: 12px 18px calc(var(--nav-h) + 8px);
+  flex-direction: row; gap: 20px; align-items: stretch;
+}
+.stelle-map-wrap { flex: none; display: flex; align-items: center; }
+#stars-map { width: 404px; height: 404px; }
+#stars-map svg { width: 100%; height: 100%; display: block; }
+.stars-horizon { fill: #0a1120; stroke: #33415e; stroke-width: 1.5; }
+.stars-ring { fill: none; stroke: #1b2740; stroke-width: 1; }
+.stars-line { stroke: #3d5a86; stroke-width: 1.1; opacity: .75; }
+.stars-star { fill: #eef3fb; }
+.stars-label {
+  fill: #a9c2e4; font-size: 13px; font-family: var(--sans);
+  text-anchor: middle; letter-spacing: .02em;
+  paint-order: stroke; stroke: #070b14; stroke-width: 3px;
+}
+.stars-cardinal {
+  fill: #dbe4f0; font-size: 15px; font-weight: 700;
+  font-family: var(--sans); text-anchor: middle;
+}
+.stars-body-luna { fill: #f2e3b3; }
+.stars-body-pianeta { fill: #f0b27a; }
+.stars-body-label {
+  fill: #f5e9c8; font-size: 12.5px; font-family: var(--sans);
+  paint-order: stroke; stroke: #070b14; stroke-width: 3px;
+}
+.stars-empty { fill: #a9c2e4; font-size: 15px; text-anchor: middle;
+  font-family: var(--sans); }
+.stelle-side {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  padding: 4px 2px 0;
+}
+.stelle-side h1 { color: #eef3fb; font-size: 36px; }
+.stelle-when { color: #a9c2e4; font-size: 16px; margin: 2px 0 8px;
+  font-variant-numeric: tabular-nums; }
+.stelle-note { color: #dbe4f0; font-size: 15.5px; line-height: 1.4;
+  margin-bottom: 14px; }
+.stelle-side h2 { color: #a9c2e4; border-bottom-color: #33415e; }
+.stelle-best { list-style: none; margin: 4px 0 12px; }
+.stelle-best li { padding: 7px 0; border-bottom: 1px solid #1b2740;
+  font-size: 17px; line-height: 1.3; }
+.stelle-best strong { color: #eef3fb; font-weight: 600; }
+.stelle-best span { color: #a9c2e4; }
+.stelle-bodies { color: #f5e9c8; font-size: 15.5px; line-height: 1.45;
+  margin-bottom: 10px; }
+.stelle-hint { color: #7e93b5; font-size: 13.5px; line-height: 1.4; }
+.stelle-source { margin-top: auto; color: #63779a; font-size: 11.5px;
+  line-height: 1.4; padding-top: 8px; }
+/* Con Stelle a schermo anche la barra pagine diventa scura. */
+body.stars-active #nav { background: #070b14; border-top-color: #1b2740; }
+body.stars-active #nav button { color: #7e93b5; }
+body.stars-active #nav button.active { color: #eef3fb; }
+body.stars-active #nav button.active::after { background: #a9c2e4; }
+/* Nove voci in barra: un filo piu' strette, restano toccabili. */
+#nav button { font-size: 10.5px; letter-spacing: .05em; }

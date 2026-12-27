@@ -257,6 +257,17 @@ Pagine, si cambia con swipe o toccando la navigazione in basso:
   tramonto, prossimo passaggio visibile della Stazione Spaziale e
   prossimo sciame di stelle cadenti. Calcoli locali e dati orbitali
   gratuiti CelesTrak, nessuna chiave, precisione indicativa.
+- STELLE: mappa circolare sempre scura delle costellazioni sopra
+  Como in questo momento, calcolata in locale (nessuna rete serve).
+  Nord in alto, Est a sinistra e Ovest a destra, come guardando in
+  su. A lato: data e ora, le costellazioni che si vedono meglio
+  adesso, Luna e pianeti se sono sopra l'orizzonte. Di giorno la
+  mappa mostra le posizioni e avvisa che e' ancora chiaro. Stelle
+  brillanti con coordinate J2000, selezione manuale del progetto
+  (non il catalogo HYG), linee tradizionali, precisione indicativa
+  da dashboard. Si accende e spegne in Config, Pagine, "Pagina
+  Stelle"; se attiva entra anche nello scorrimento automatico e
+  nella modalita' quadro serale. La scheda CIELO resta separata.
 - CALENDARIO: agenda e festivita' italiane, Sant'Abbondio e
   Sant'Ambrogio compresi. Google non ancora collegato: lo dichiara.
 - ATTIVITA: lista da fare locale, dal touch. Spenta di default per

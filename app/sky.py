@@ -60,6 +60,15 @@ def _altaz(ra_deg, dec_deg, dt):
     return math.degrees(alt), (math.degrees(az) + 180) % 360
 
 
+def altaz(ra_deg, dec_deg, dt):
+    """Altezza e azimut (gradi) da Como per coordinate equatoriali.
+
+    Azimut: 0 = nord, 90 = est, 180 = sud, 270 = ovest.
+    Usata anche dalla pagina Stelle (app/stars.py).
+    """
+    return _altaz(ra_deg, dec_deg, dt)
+
+
 def sun_altitude(dt):
     ra, dec = _radec(_sun_ecliptic_lon(dt))
     return _altaz(ra, dec, dt)[0]
@@ -141,8 +150,13 @@ def _planet_xyz(name, dt):
     return x, y, z
 
 
-def planets(dt):
-    """Pianeti sopra l'orizzonte all'istante dato (dopo il tramonto)."""
+def planet_positions(dt):
+    """Posizioni approssimate di tutti i pianeti visibili a occhio.
+
+    Ritorna nome, ascensione retta/declinazione (gradi) e
+    altezza/azimut da Como, anche sotto l'orizzonte: decide chi
+    chiama cosa mostrare (pagina Cielo e pagina Stelle).
+    """
     sun_lon = math.radians(_sun_ecliptic_lon(dt))
     # Terra eliocentrica approssimata (orbita circolare, 1 UA).
     ex, ey = -math.cos(sun_lon), -math.sin(sun_lon)
@@ -155,11 +169,21 @@ def planets(dt):
             gz, math.hypot(gx, gy)))
         ra, dec = _radec(lon, lat_ecl)
         alt, az = _altaz(ra, dec, dt)
-        if alt > 3:
-            out.append({"name": name,
+        out.append({"name": name, "ra_deg": ra, "dec_deg": dec,
+                    "altitude_deg": alt, "azimuth_deg": az})
+    return out
+
+
+def planets(dt):
+    """Pianeti sopra l'orizzonte all'istante dato (dopo il tramonto)."""
+    out = []
+    for p in planet_positions(dt):
+        if p["altitude_deg"] > 3:
+            az = p["azimuth_deg"]
+            out.append({"name": p["name"],
                         "direction": DIRS[int((az + 22.5) // 45) % 8],
-                        "height": "alto" if alt > 30 else "basso",
-                        "altitude_deg": round(alt)})
+                        "height": "alto" if p["altitude_deg"] > 30 else "basso",
+                        "altitude_deg": round(p["altitude_deg"])})
     return sorted(out, key=lambda p: -p["altitude_deg"])
 
 

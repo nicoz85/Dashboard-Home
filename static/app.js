@@ -8,7 +8,7 @@ let HASHES = ["#home"];
 let page = 0;
 const initialHash = location.hash;
 const VIEW_LABELS = {home:"Home", lago_aria:"Lago", fine_settimana:"Meteo",
-  webcam:"Webcam", cielo:"Cielo", calendario:"Calendario", attivita:"Attività", config:"Config"};
+  webcam:"Webcam", cielo:"Cielo", stelle:"Stelle", calendario:"Calendario", attivita:"Attività", config:"Config"};
 let webcamIndex = 0;
 let webcamCount = 0;
 let webcamPaused = false;
@@ -236,7 +236,7 @@ function buildPages(modules, webcams) {
   } else {
     webcamRender = null;
   }
-  const order = ["home","lago_aria","fine_settimana","webcam","cielo","calendario","attivita","config"];
+  const order = ["home","lago_aria","fine_settimana","webcam","cielo","stelle","calendario","attivita","config"];
   const pages = [];
   for (const view of order) {
     if (view === "webcam") { pages.push(...holder.children); continue; }
@@ -315,6 +315,7 @@ function goTo(next, { fromUser = true } = {}) {
   page = target;
   track.style.transform = `translateX(${-page * 100}vw)`;
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
+  document.body.classList.toggle("stars-active", HASHES[page] === "#stelle");
   history.replaceState(null, "", HASHES[page]);
   if (fromUser) { restartAutoHome(); scheduleAutoSlide(); }
   const sb = $("#scroll-buttons");
@@ -646,6 +647,70 @@ function renderSky(sky) {
     : "—";
 }
 
+/* Pagina Stelle: mappa circolare sempre scura. Le coordinate di
+   disegno (riquadro 400x400) le calcola il backend: nord in alto,
+   est a sinistra, ovest a destra. Qui si disegna soltanto. */
+function renderStars(stars) {
+  const mapEl = $("#stars-map");
+  if (!mapEl) return;
+  if (!stars?.available) {
+    mapEl.innerHTML =
+      `<svg viewBox="0 0 400 400" aria-hidden="true">` +
+      `<circle cx="200" cy="200" r="186" class="stars-horizon"/>` +
+      `<text x="200" y="196" class="stars-empty">Mappa non disponibile ora.</text>` +
+      `<text x="200" y="220" class="stars-empty">Riprovo da solo tra pochi minuti.</text></svg>`;
+    $("#stars-when").textContent = "Como";
+    $("#stars-note").textContent =
+      stars?.message || "Mappa delle stelle non disponibile ora. Riprovo da solo.";
+    $("#stars-best").innerHTML = "";
+    $("#stars-bodies").textContent = "";
+    $("#stars-source").textContent = "";
+    return;
+  }
+  const rings = [62, 124].map((r) =>
+    `<circle cx="200" cy="200" r="${r}" class="stars-ring"/>`).join("");
+  const lines = (stars.lines || []).map(([x1, y1, x2, y2]) =>
+    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="stars-line"/>`).join("");
+  const dots = (stars.stars || []).map((s) =>
+    `<circle cx="${s.x}" cy="${s.y}" r="${s.r}" class="stars-star" opacity="${s.opacity}"/>`).join("");
+  const labels = (stars.labels || []).map((l) =>
+    `<text x="${l.x}" y="${l.y}" class="stars-label">${esc(l.name)}</text>`).join("");
+  const bodies = (stars.bodies || []).map((b) =>
+    `<circle cx="${b.x}" cy="${b.y}" r="${b.kind === "luna" ? 7 : 4.5}" class="stars-body-${esc(b.kind)}"/>` +
+    `<text x="${b.label_x}" y="${b.label_y}" class="stars-body-label">${esc(b.name)}</text>`).join("");
+  const c = stars.cardinals || {};
+  const cardinal = (pos, letter) => pos
+    ? `<text x="${pos[0]}" y="${pos[1]}" class="stars-cardinal">${letter}</text>` : "";
+  mapEl.innerHTML =
+    `<svg viewBox="0 0 400 400" aria-hidden="true">` +
+    `<circle cx="200" cy="200" r="186" class="stars-horizon"/>` +
+    rings + lines + dots + bodies + labels +
+    cardinal(c.nord, "N") + cardinal(c.sud, "S") +
+    cardinal(c.est, "E") + cardinal(c.ovest, "O") + `</svg>`;
+  $("#stars-when").textContent =
+    `Como · ${stars.date_label} · ore ${stars.time_label}`;
+  $("#stars-note").textContent = stars.light_note || "";
+  const best = stars.best || [];
+  $("#stars-best").innerHTML = best.length
+    ? best.map((b) =>
+        `<li><strong>${esc(b.name)}</strong> <span>· ${esc(b.where)}</span></li>`).join("")
+    : `<li>Nessuna costellazione ben alta in questo momento.</li>`;
+  const moon = stars.moon || {};
+  const bodyNames = (stars.bodies || []).map((b) => b.name);
+  const bodyParts = [];
+  if (moon.phase) {
+    bodyParts.push(moon.above_horizon
+      ? `Luna ${String(moon.phase).toLowerCase()}, ${moon.illumination_percent}% illuminata, a ${moon.direction}.`
+      : `Luna ${String(moon.phase).toLowerCase()}, ${moon.illumination_percent}% illuminata, sotto l'orizzonte.`);
+  }
+  const planetsUp = bodyNames.filter((n) => n !== "Luna");
+  if (planetsUp.length) {
+    bodyParts.push(`In mappa anche: ${planetsUp.join(", ")}.`);
+  }
+  $("#stars-bodies").textContent = bodyParts.join(" ");
+  $("#stars-source").textContent = stars.source || "";
+}
+
 function renderCalendar(calendar) {
   lastCalendar = calendar;
   const calendars = calendarList(calendar);
@@ -722,6 +787,7 @@ async function loadState() {
     renderHomeLakeAir(state);
     renderWeekend(state.weather);
     renderSky(state.sky);
+    renderStars(state.stars);
     buildPages(config.modules || {}, state.webcams || []);
     scheduleWebcamCarousel();
     renderCalendar(state.calendar);
@@ -880,6 +946,7 @@ const CONFIG_DEFS = [
   { key: "modules.fine_settimana", label: "Pagina Meteo", type: "bool" },
   { key: "modules.webcam", label: "Pagina Webcam", type: "bool" },
   { key: "modules.cielo", label: "Pagina Cielo di stasera", type: "bool" },
+  { key: "modules.stelle", label: "Pagina Stelle", type: "bool" },
   { key: "modules.calendario", label: "Pagina Calendario", type: "bool" },
   { key: "modules.attivita", label: "Pagina Attività", type: "bool" },
   { group: "Webcam del lago" },
