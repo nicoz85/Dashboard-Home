@@ -352,6 +352,29 @@ class ConnectivityTest(unittest.TestCase):
         svc2 = ConnectivityService(probe=lambda: (_ for _ in ()).throw(OSError()))
         self.assertEqual(svc2.online(), {"online": False})
 
+    def test_dot_only_in_bottom_bar_no_label(self):
+        root = Path(__file__).resolve().parent.parent
+        html = (root / "static/index.html").read_text()
+        css = (root / "static/style.css").read_text()
+        js = (root / "static/app.js").read_text()
+        # Niente scritta Online/Offline/Connessione in alto a destra.
+        self.assertNotIn("net-label", html)
+        self.assertNotIn("Connessione…", html)
+        # Solo puntino, fuori dalla nav (Home la ricostruisce) ma
+        # ancorato in fondo a destra della barra pagine.
+        self.assertIn('id="net-status" class="checking" role="status"', html)
+        self.assertLess(html.index('id="net-status"'), html.index('id="nav"'))
+        self.assertIn("bottom: calc((var(--nav-h) - 12px) / 2)", css)
+        self.assertIn("#nav { padding-right: 38px; }", css)
+        self.assertIn("pointer-events: none", css)
+        self.assertIn("#net-status.online { background: #3f9e4d; }", css)
+        self.assertIn("#net-status.offline { background: #c0392b; }", css)
+        # Controllo vero invariato; stato in title/aria-label.
+        self.assertIn('fetch("/api/online"', js)
+        self.assertIn("setInterval(refreshNetStatus, 30000)", js)
+        self.assertIn('"Connessione internet attiva"', js)
+        self.assertIn('el.setAttribute("aria-label", el.title)', js)
+
 
 class BackupAndPictureTests(unittest.TestCase):
     def test_backup_excludes_secrets_and_coordinates(self):
@@ -1105,5 +1128,5 @@ class DashboardErrorNoticeTests(unittest.TestCase):
         # buildPages (ora gira anche all'avvio a vuoto).
         self.assertIn('$("#maintenance-check").dataset.bound', js)
         # Cache: versione nuova per CSS e JS.
-        self.assertIn("style.css?v=20261228-non-risponde", html)
-        self.assertIn("app.js?v=20261228-non-risponde", html)
+        self.assertIn("style.css?v=20261228-puntino", html)
+        self.assertIn("app.js?v=20261228-puntino", html)
