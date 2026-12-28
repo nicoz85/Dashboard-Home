@@ -34,7 +34,7 @@ WEBCAM_PAGES = {
 }
 
 
-def _fetch_json(url, timeout=15, opener=None):
+def _fetch_json(url, timeout=8, opener=None):
     request = urllib.request.Request(
         url, headers={"User-Agent": "Dashboard-Home/1.0 (uso domestico)"})
     open_fn = opener or urllib.request.urlopen
@@ -114,7 +114,7 @@ class HomeDataService:
                 "$order": "data DESC"})
             rows = _fetch_json(
                 "https://www.dati.lombardia.it/resource/647i-nhxk.json?" + query,
-                timeout=25, opener=self.opener)
+                timeout=8, opener=self.opener)
             rows = [r for r in rows
                     if r.get("stato") == "VA" and float(r["valore"]) > -100]
             if not rows:

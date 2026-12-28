@@ -15,11 +15,10 @@ let webcamPaused = false;
 let webcamTimer = null;
 let webcamRender = null;
 let pictureActive = false;
-/* Avviso generale "Dashboard non risponde": se /api/state fallisce
-   prima che un dato sia mai arrivato va la schermata intera, se a
-   schermo ci sono dati precedenti resta solo il banner discreto.
-   In errore si riprova da soli ogni 15 secondi (il giro normale
-   resta ogni 5 minuti), oppure subito col pulsante Riprova ora. */
+/* Avviso generale "Dashboard non risponde": solo se anche il
+   controllo salute /api/health fallisce. Una fonte dati lenta o
+   una pagina che non si disegna non dichiarano morta la dashboard:
+   dati precedenti restano a schermo e si riprova ogni 15 secondi. */
 const DASHBOARD_RETRY_SECONDS = 15;
 let hasLoadedState = false;
 let dashboardError = false;
@@ -863,6 +862,20 @@ $("#dashboard-error-maintenance").addEventListener("click", () => {
   else $("#maintenance").hidden = false;
 });
 
+async function dashboardHealthOk() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch("/api/health",
+      { cache: "no-store", signal: ctrl.signal });
+    return res.ok;
+  } catch { return false; }
+  finally { clearTimeout(timer); }
+}
+function safeRender(fn) {
+  // Una pagina rotta non deve accendere il banner generale.
+  try { fn(); } catch { /* le altre pagine restano vive */ }
+}
 async function loadState() {
   if (loadStateInFlight) return false;
   loadStateInFlight = true;
@@ -875,28 +888,35 @@ async function loadState() {
     if (!response.ok) throw new Error(response.status);
     const state = await response.json();
     config = state.config;
-    setFormatters(config.timezone); lastMinute = ""; tickClock();
-    $("#home-place").textContent = config.location_name + " · casa";
-    renderWeather(state.weather);
-    renderLakeAir(state);
-    renderHomeLakeAir(state);
-    renderWeekend(state.weather);
-    renderSky(state.sky);
-    renderStars(state.stars);
-    buildPages(config.modules || {}, state.webcams || []);
-    scheduleWebcamCarousel();
-    renderCalendar(state.calendar);
-    renderTasks(state.tasks);
-    applyNightMode();
-    restartAutoHome();
-    scheduleAutoSlide();
-    checkSleep();
-    checkPictureMode();
+    // Backend ha risposto: banner via subito, prima dei disegni.
     hasLoadedState = true;
     clearDashboardError();
+    safeRender(() => { setFormatters(config.timezone); lastMinute = ""; tickClock(); });
+    safeRender(() => { $("#home-place").textContent = config.location_name + " · casa"; });
+    safeRender(() => renderWeather(state.weather));
+    safeRender(() => renderLakeAir(state));
+    safeRender(() => renderHomeLakeAir(state));
+    safeRender(() => renderWeekend(state.weather));
+    safeRender(() => renderSky(state.sky));
+    safeRender(() => renderStars(state.stars));
+    safeRender(() => buildPages(config.modules || {}, state.webcams || []));
+    safeRender(scheduleWebcamCarousel);
+    safeRender(() => renderCalendar(state.calendar));
+    safeRender(() => renderTasks(state.tasks));
+    safeRender(applyNightMode);
+    safeRender(restartAutoHome);
+    safeRender(scheduleAutoSlide);
+    safeRender(checkSleep);
+    safeRender(checkPictureMode);
     return true;
   } catch {
-    showDashboardError();
+    // Dati lenti/rotti ma programma vivo: niente banner falso.
+    if (hasLoadedState && await dashboardHealthOk()) {
+      clearDashboardError();
+      scheduleDashboardRetry();
+    } else {
+      showDashboardError();
+    }
     return false;
   } finally {
     clearTimeout(timer);

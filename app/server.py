@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -303,19 +304,34 @@ class Dashboard:
 
     def state(self) -> dict:
         tz = ZoneInfo(self.config.get("timezone") or "Europe/Rome")
-        return {
-            "now": datetime.now(tz).isoformat(),
-            "config": public_config(self.config),
-            "weather": self.weather.get(),
-            "calendar": self.calendar(),
-            "tasks": self.tasks.list(),
-            "air": self.home.air(),
-            "lake": self.home.lake(),
-            "webcams": self.home.webcams(),
-            "sky": self.sky.sky(),
-            "stars": self.stars.stars(),
-            "google": google_status(self.config),
+        # Sezioni in parallelo e isolate: una fonte lenta o rotta non
+        # deve far sembrare morta tutta la dashboard. In sequenza i
+        # timeout meteo/aria/lago/cielo superavano l'attesa frontend.
+        sections = {
+            "weather": (self.weather.get,
+                        {"available": False, "stale": True, "days": []}),
+            "calendar": (self.calendar,
+                         {"source": "none", "events": [],
+                          "calendars": [], "days": []}),
+            "tasks": (self.tasks.list, []),
+            "air": (self.home.air, {"available": False, "stale": True}),
+            "lake": (self.home.lake, {"available": False, "stale": True}),
+            "webcams": (self.home.webcams, []),
+            "sky": (self.sky.sky, {"available": False}),
+            "stars": (self.stars.stars, {"available": False}),
+            "google": (lambda: google_status(self.config), {}),
         }
+        def load(item):
+            _name, (fn, fallback) = item
+            try:
+                return fn()
+            except Exception:
+                return fallback
+        with ThreadPoolExecutor(max_workers=len(sections)) as pool:
+            values = list(pool.map(load, sections.items()))
+        return {"now": datetime.now(tz).isoformat(),
+                "config": public_config(self.config),
+                **dict(zip(sections, values))}
 
 
 def make_handler(dashboard: Dashboard):

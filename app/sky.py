@@ -317,7 +317,7 @@ class SkyService:
             req = urllib.request.Request(
                 TLE_URL, headers={"User-Agent": "Dashboard-Home/1.0"})
             open_fn = self.opener or urllib.request.urlopen
-            with open_fn(req, timeout=15) as resp:
+            with open_fn(req, timeout=8) as resp:
                 text = resp.read().decode("utf-8", "replace")
             self._tle = parse_tle(text)
             self._tle_at = time.monotonic()

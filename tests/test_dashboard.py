@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 from datetime import datetime
@@ -1229,6 +1230,34 @@ class DashboardErrorNoticeTests(unittest.TestCase):
         self.assertIn("if (loadStateInFlight) return false;", js)
         self.assertIn("ctrl.abort(), 20000", js)
 
+    def test_health_check_separates_slow_data_from_dead_backend(self):
+        _html, js, _css = self._files()
+        self.assertIn("dashboardHealthOk", js)
+        self.assertIn('fetch("/api/health"', js)
+        self.assertIn("hasLoadedState && await dashboardHealthOk()", js)
+        # Banner via appena /api/state risponde, prima dei disegni;
+        # una pagina rotta non lo riaccende.
+        self.assertLess(js.index("clearDashboardError();", js.index("async function loadState")),
+                        js.index("safeRender(() => renderWeather"))
+        self.assertIn("function safeRender(fn)", js)
+
+    def test_state_sections_parallel_and_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dash = Dashboard(copy.deepcopy(DEFAULT_CONFIG), data_dir=Path(tmp))
+            def slow():
+                time.sleep(0.35); return {"available": True}
+            def broken():
+                raise RuntimeError("fonte rotta")
+            dash.weather.get = slow
+            dash.home.air = slow
+            dash.home.lake = broken
+            dash.sky.sky = slow
+            dash.stars.stars = lambda: {"available": True}
+            started = time.monotonic(); state = dash.state()
+            self.assertLess(time.monotonic() - started, 0.8)
+            self.assertTrue(state["weather"]["available"])
+            self.assertFalse(state["lake"]["available"])
+
     def test_touch_recovery_config_and_maintenance(self):
         html, js, _css = self._files()
         for element_id in ("dashboard-error-retry",
@@ -1258,4 +1287,4 @@ class DashboardErrorNoticeTests(unittest.TestCase):
         self.assertIn('$("#maintenance-check").dataset.bound', js)
         # Cache: versione nuova per CSS e JS.
         self.assertIn("style.css?v=20261228-online-alto-destra", html)
-        self.assertIn("app.js?v=20261228-online-alto-destra", html)
+        self.assertIn("app.js?v=20261228-salute", html)
