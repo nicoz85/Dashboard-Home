@@ -15,6 +15,17 @@ let webcamPaused = false;
 let webcamTimer = null;
 let webcamRender = null;
 let pictureActive = false;
+/* Avviso generale "Dashboard non risponde": se /api/state fallisce
+   prima che un dato sia mai arrivato va la schermata intera, se a
+   schermo ci sono dati precedenti resta solo il banner discreto.
+   In errore si riprova da soli ogni 15 secondi (il giro normale
+   resta ogni 5 minuti), oppure subito col pulsante Riprova ora. */
+const DASHBOARD_RETRY_SECONDS = 15;
+let hasLoadedState = false;
+let dashboardError = false;
+let dashboardErrorDismissed = initialHash === "#config";
+let dashboardRetryTimer = null;
+let loadStateInFlight = false;
 function webcamSeconds() {
   const base = Math.min(120, Math.max(5, config?.display?.auto_slide_seconds ?? 15));
   return pictureActive ? Math.max(20, base) : base;
@@ -266,8 +277,12 @@ function buildPages(modules, webcams) {
 $("#maintenance-open").addEventListener("click", async () => {
   $("#maintenance").hidden = false;
   try {
-    const d = await (await fetch("/api/settings", { cache: "no-store" })).json();
-    $("#maintenance-version").textContent = "Versione in esecuzione: commit " + (d.version || "sconosciuta");
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (!res.ok) throw new Error("versione non leggibile");
+    const d = await res.json();
+    $("#maintenance-version").textContent = d.version
+      ? "Versione in esecuzione: commit " + d.version
+      : "Versione in esecuzione: non leggibile";
   } catch { $("#maintenance-version").textContent = "Versione in esecuzione: non leggibile"; }
   // Ultimo esito e registro sempre visibili dal touch; se un
   // aggiornamento e' in corso, riprendo a seguirne le fasi.
@@ -276,6 +291,8 @@ $("#maintenance-open").addEventListener("click", async () => {
       $("#maintenance-update-log"), $("#maintenance-update"));
   }
 });
+if (!$("#maintenance-check").dataset.bound) {
+$("#maintenance-check").dataset.bound = "1";
 $("#maintenance-check").addEventListener("click", async () => {
   const btn = $("#maintenance-check"), res = $("#maintenance-result");
   btn.disabled = true; btn.textContent = "Verifico…"; res.textContent = "";
@@ -291,6 +308,7 @@ $("#maintenance-update").addEventListener("click", () => {
   startDashboardUpdate({ button: $("#maintenance-update"),
     result: $("#maintenance-result"), logEl: $("#maintenance-update-log") });
 });
+}
 
   const wanted = HASHES.indexOf(initialHash);
   if (wanted >= 0) page = wanted;
@@ -310,6 +328,7 @@ try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
+  if (fromUser) dismissDashboardErrorScreen();
   const target = Math.min(Math.max(0, HASHES.length - 1), Math.max(0, next));
   if (target !== page) webcamPaused = false;
   page = target;
@@ -325,8 +344,17 @@ function goTo(next, { fromUser = true } = {}) {
 /* Manutenzione dal touch: niente tastiera sul pannello. */
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
 $("#maintenance-exit").addEventListener("click", async () => {
-  $("#maintenance-exit").textContent = "Esco…";
-  try { await fetch("/api/kiosk/exit", { method: "POST" }); } catch {}
+  const btn = $("#maintenance-exit");
+  btn.disabled = true; btn.textContent = "Esco…";
+  try {
+    const res = await fetch("/api/kiosk/exit", { method: "POST" });
+    if (!res.ok) throw new Error("uscita non riuscita");
+  } catch {
+    btn.disabled = false; btn.textContent = "Esci al desktop";
+    $("#maintenance-result").textContent =
+      "✗ Uscita non riuscita: il programma sul Raspberry non " +
+      "risponde. Riprova tra poco; se resta così, riavvia il Raspberry.";
+  }
 });
 window.addEventListener("hashchange", () => {
   const idx = HASHES.indexOf(location.hash);
@@ -370,7 +398,7 @@ let autoSlideTimer = null;
 function autoSlideBlocked() {
   const configPage = HASHES.indexOf("#config");
   if (page === configPage) return true;
-  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#backup-confirm"]) {
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#backup-confirm", "#dashboard-error"]) {
     const el = $(sel);
     if (el && !el.hidden) return true;
   }
@@ -774,9 +802,76 @@ function renderTasks(tasks) {
 }
 
 /* ---------------- Dati ---------------- */
+function setDashboardRetryBusy(busy) {
+  for (const sel of ["#dashboard-error-retry",
+                     "#dashboard-error-banner-retry"]) {
+    const btn = $(sel);
+    if (!btn) continue;
+    btn.disabled = busy;
+    btn.textContent = busy ? "Riprovo…" : "Riprova ora";
+  }
+}
+function scheduleDashboardRetry() {
+  clearTimeout(dashboardRetryTimer);
+  dashboardRetryTimer = setTimeout(
+    () => { loadState(); }, DASHBOARD_RETRY_SECONDS * 1000);
+}
+function showDashboardError() {
+  dashboardError = true;
+  const screen = $("#dashboard-error");
+  const banner = $("#dashboard-error-banner");
+  if (!hasLoadedState && !dashboardErrorDismissed) {
+    screen.hidden = false; banner.hidden = true;
+  } else {
+    // Dati precedenti (o Config aperta dall'utente): banner discreto,
+    // le pagine sotto restano leggibili e toccabili.
+    screen.hidden = true; banner.hidden = false;
+  }
+  document.body.classList.toggle(
+    "dashboard-banner-visible", !banner.hidden);
+  scheduleDashboardRetry();
+}
+function clearDashboardError() {
+  dashboardError = false;
+  dashboardErrorDismissed = false;
+  clearTimeout(dashboardRetryTimer);
+  $("#dashboard-error").hidden = true;
+  $("#dashboard-error-banner").hidden = true;
+  document.body.classList.remove("dashboard-banner-visible");
+}
+function dismissDashboardErrorScreen() {
+  if (!dashboardError || hasLoadedState) return;
+  dashboardErrorDismissed = true;
+  $("#dashboard-error").hidden = true;
+  $("#dashboard-error-banner").hidden = false;
+  document.body.classList.add("dashboard-banner-visible");
+}
+$("#dashboard-error-retry").addEventListener("click", () => loadState());
+$("#dashboard-error-banner-retry").addEventListener(
+  "click", () => loadState());
+$("#dashboard-error-config").addEventListener("click", () => {
+  dismissDashboardErrorScreen();
+  const idx = HASHES.indexOf("#config");
+  if (idx >= 0) goTo(idx);
+  // Config non deve restare bloccata da /api/state: le impostazioni
+  // si ricaricano per conto loro.
+  loadSettings();
+});
+$("#dashboard-error-maintenance").addEventListener("click", () => {
+  const maint = $("#maintenance-open");
+  if (maint) maint.click();
+  else $("#maintenance").hidden = false;
+});
+
 async function loadState() {
+  if (loadStateInFlight) return false;
+  loadStateInFlight = true;
+  if (dashboardError) setDashboardRetryBusy(true);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const response = await fetch("/api/state", { cache: "no-store" });
+    const response = await fetch("/api/state",
+      { cache: "no-store", signal: ctrl.signal });
     if (!response.ok) throw new Error(response.status);
     const state = await response.json();
     config = state.config;
@@ -797,9 +892,23 @@ async function loadState() {
     scheduleAutoSlide();
     checkSleep();
     checkPictureMode();
+    hasLoadedState = true;
+    clearDashboardError();
+    return true;
   } catch {
+    showDashboardError();
+    return false;
+  } finally {
+    clearTimeout(timer);
+    loadStateInFlight = false;
+    setDashboardRetryBusy(false);
   }
 }
+/* Navigazione e tre puntini esistono da subito, anche se la prima
+   risposta non arriva mai: senza, in errore non si potrebbe ne'
+   aprire Config ne' uscire al desktop. Le pagine vere (moduli e
+   webcam da configurazione) arrivano col primo loadState riuscito. */
+buildPages({}, []);
 loadState();
 setInterval(loadState, 5 * 60 * 1000); // il backend ha la sua cache meteo
 
@@ -974,6 +1083,7 @@ const CONFIG_DEFS = [
   { key: "display.show_italian_holidays", label: "Festività italiane in calendario", type: "bool" },
 ];
 let settings = null;
+let settingsLoadFailed = false;
 
 function shiftTime(value, deltaMinutes) {
   const [h, m] = String(value || "00:00").split(":").map(Number);
@@ -995,7 +1105,10 @@ async function saveSetting(key, value) {
     renderConfig();
     loadState();
   } catch (err) {
-    $("#config-status").textContent = `Errore: ${err.message}`;
+    const msg = /fetch|network/i.test(err.message || "")
+      ? "il programma sul Raspberry non risponde, riprova tra poco"
+      : err.message;
+    $("#config-status").textContent = `Errore: ${msg}`;
   }
 }
 
@@ -1123,7 +1236,22 @@ async function restoreFullFromHome() {
 
 function renderConfig() {
   const list = $("#config-list");
-  if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
+  if (!settings) {
+    if (settingsLoadFailed) {
+      list.innerHTML =
+        '<p class="empty">Config non raggiungibile ora: il programma ' +
+        'sul Raspberry non risponde. Riprovo tra poco, oppure tocca ' +
+        'Riprova ora.</p>' +
+        '<button type="button" id="config-retry-settings" ' +
+        'class="config-retry-btn">Riprova ora</button>';
+      $("#config-retry-settings").addEventListener("click", () => {
+        loadSettings(); loadState();
+      });
+    } else {
+      list.innerHTML = '<p class="empty">Caricamento…</p>';
+    }
+    return;
+  }
   list.innerHTML = "";
   const themeDef = CONFIG_DEFS.find((d) => d.key === "display.theme");
   if (themeDef) {
@@ -1390,13 +1518,15 @@ function renderConfig() {
 
 async function loadSettings() {
   try {
-    const res = await fetch("/api/settings");
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (!res.ok) throw new Error("impostazioni non disponibili");
     const data = await res.json();
     settings = data.settings;
+    settingsLoadFailed = false;
     if (data.version) {
       $("#config-status").textContent = `Versione ${data.version}`;
     }
-  } catch { settings = null; }
+  } catch { settings = null; settingsLoadFailed = true; }
   renderConfig();
 }
 loadSettings();

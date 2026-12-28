@@ -1022,3 +1022,88 @@ class StellePageTests(unittest.TestCase):
             self.assertTrue(stars["available"])
             self.assertGreater(len(stars["stars"]), 80)
             self.assertGreater(len(stars["lines"]), 50)
+
+
+class DashboardErrorNoticeTests(unittest.TestCase):
+    """Avviso generale "Dashboard non risponde" (errore /api/state)."""
+
+    def _files(self):
+        root = Path(__file__).resolve().parent.parent
+        return (
+            (root / "static/index.html").read_text(encoding="utf-8"),
+            (root / "static/app.js").read_text(encoding="utf-8"),
+            (root / "static/style.css").read_text(encoding="utf-8"),
+        )
+
+    def test_generic_text_and_no_external_links(self):
+        html, _js, _css = self._files()
+        # Titolo generico, senza nome del progetto; sottotitolo chiaro.
+        self.assertIn(
+            '<h1 id="dashboard-error-title">Dashboard non risponde</h1>',
+            html)
+        self.assertIn("Il programma sul Raspberry non è raggiungibile",
+                      html)
+        self.assertIn("Riprovo tra poco, da solo.", html)
+        self.assertIn("dati precedenti a schermo, riprovo tra poco", html)
+        # Disegno d'errore distinto (schermo con croce) e niente link.
+        self.assertIn("dashboard-error-art", html)
+        self.assertIn("dashboard-error-cross", html)
+        notice = html.split('id="dashboard-error-banner"')[1].split(
+            'id="maintenance"')[0]
+        self.assertNotIn("http", notice)
+        self.assertNotIn("<a ", notice)
+        self.assertNotIn("Dashboard Home", notice)
+
+    def test_screen_vs_banner_and_auto_retry(self):
+        _html, js, css = self._files()
+        # Niente catch vuoto: l'errore si mostra e si riprova da soli
+        # ogni 15 secondi, oltre al giro normale ogni 5 minuti.
+        self.assertNotIn("  } catch {\n  }\n}\nloadState();", js)
+        self.assertIn("showDashboardError();", js)
+        self.assertIn("const DASHBOARD_RETRY_SECONDS = 15;", js)
+        self.assertIn("scheduleDashboardRetry();", js)
+        self.assertIn("setInterval(loadState, 5 * 60 * 1000)", js)
+        # Schermata solo se nessun dato e' mai arrivato (o Config non
+        # e' stata aperta dall'utente), altrimenti banner discreto.
+        self.assertIn(
+            "if (!hasLoadedState && !dashboardErrorDismissed)", js)
+        self.assertIn("hasLoadedState = true;", js)
+        self.assertIn("clearDashboardError();", js)
+        self.assertIn("#dashboard-error-banner", css)
+        # La schermata si ferma sopra la barra pagine: Config e tre
+        # puntini restano toccabili anche in errore.
+        self.assertIn("bottom: var(--nav-h);", css)
+        # Niente doppie richieste sovrapposte, attesa limitata.
+        self.assertIn("if (loadStateInFlight) return false;", js)
+        self.assertIn("ctrl.abort(), 20000", js)
+
+    def test_touch_recovery_config_and_maintenance(self):
+        html, js, _css = self._files()
+        for element_id in ("dashboard-error-retry",
+                           "dashboard-error-banner-retry",
+                           "dashboard-error-config",
+                           "dashboard-error-maintenance"):
+            self.assertIn(f'id="{element_id}"', html)
+        self.assertIn("Riprova ora", html)
+        self.assertIn("••• Manutenzione", html)
+        # Navigazione e tre puntini esistono prima della prima
+        # risposta, cosi' Config e uscita al desktop sono
+        # raggiungibili anche se /api/state non risponde mai.
+        self.assertIn("buildPages({}, []);", js)
+        self.assertLess(js.index("buildPages({}, []);"),
+                        js.index("\nloadState();"))
+        # Config si ricarica per conto suo e, se irraggiungibile,
+        # offre Riprova ora invece di un Caricamento infinito.
+        self.assertIn("loadSettings();", js)
+        self.assertIn("config-retry-settings", js)
+        self.assertIn("Config non raggiungibile ora", js)
+        self.assertIn("settingsLoadFailed = true", js)
+        # Uscita al desktop fallita: messaggio chiaro, pulsante attivo.
+        self.assertIn("Uscita non riuscita: il programma sul Raspberry",
+                      js)
+        # I listener statici di manutenzione non si accumulano a ogni
+        # buildPages (ora gira anche all'avvio a vuoto).
+        self.assertIn('$("#maintenance-check").dataset.bound', js)
+        # Cache: versione nuova per CSS e JS.
+        self.assertIn("style.css?v=20261228-non-risponde", html)
+        self.assertIn("app.js?v=20261228-non-risponde", html)

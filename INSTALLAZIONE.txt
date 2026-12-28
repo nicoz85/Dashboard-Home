@@ -282,6 +282,16 @@ pagina lo dice in parole semplici e mostra l'ultimo dato salvato
 dichiarandolo. Nessuna chiave serve: meteo, aria, lago e webcam
 sono gratuiti senza account.
 
+Se invece e' il programma sul Raspberry a non rispondere, compare
+l'avviso "Dashboard non risponde": schermata intera se nessun dato
+e' mai arrivato, oppure una striscia discreta in alto se a schermo
+ci sono dati precedenti. La dashboard riprova da sola ogni 15
+secondi; col pulsante "Riprova ora" si riprova subito. Config e i
+tre puntini in basso restano toccabili anche in errore, quindi si
+puo' sempre aprire la manutenzione e uscire al desktop; se anche
+l'uscita non riesce, la manutenzione lo dice in parole semplici e
+il pulsante torna attivo (in quel caso riavvia il Raspberry).
+
 Sera: attenuazione dalle 22:30, standby 23:30-07:00 con schermata
 nera e retroilluminazione al minimo dove possibile. Toccando si
 riaccende alla luminosita' scelta; se e' ancora notte, dopo qualche

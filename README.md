@@ -42,6 +42,13 @@ Attenuazione dalle 22:30, standby 23:30–07:00 con risveglio al tocco.
 
 Grafica e-ink: grigio carta opaco, mai bianco luminoso, nero di notte.
 
+Se il programma sul Raspberry non risponde compare l'avviso generale
+**Dashboard non risponde**: schermata intera se nessun dato è mai
+arrivato, banner discreto in alto se a schermo ci sono dati
+precedenti. Riprova da sola ogni 15 secondi oppure subito con
+**Riprova ora**; Config e i tre puntini (manutenzione, uscita al
+desktop) restano accessibili anche in errore.
+
 ## Come è fatta
 
 - Backend Python 3, solo libreria standard, ascolta solo su 127.0.0.1:8767.
