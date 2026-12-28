@@ -11,16 +11,31 @@ import time
 import urllib.request
 
 CHECK_URL = "https://api.open-meteo.com/v1/forecast?latitude=45.81&longitude=9.09&current=temperature_2m"
+# Ripiego: se Open-Meteo e' irraggiungibile ma internet c'e' (GitHub
+# e' gia' usato per gli aggiornamenti), l'indicatore non deve dire
+# Offline a vuoto.
+FALLBACK_URL = "https://github.com/favicon.ico"
 CACHE_SECONDS = 25
-TIMEOUT_SECONDS = 4
+TIMEOUT_SECONDS = 3
 
 
-def _probe(url=CHECK_URL, timeout=TIMEOUT_SECONDS):
+def _probe_one(url, timeout):
     req = urllib.request.Request(url, method="GET",
                                  headers={"User-Agent": "Dashboard/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         resp.read(1)
         return 200 <= resp.status < 500
+
+
+def _probe(url=None, timeout=TIMEOUT_SECONDS):
+    urls = [url] if url else [CHECK_URL, FALLBACK_URL]
+    for candidate in urls:
+        try:
+            if _probe_one(candidate, timeout):
+                return True
+        except Exception:
+            continue
+    return False
 
 
 class ConnectivityService:

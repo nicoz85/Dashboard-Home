@@ -144,27 +144,82 @@ VERSION_AFTER="$(git rev-parse --short HEAD 2>/dev/null || true)"
 # Il controllo "aggiornamento disponibile" va rifatto da zero.
 rm -f "$DATA_DIR/update-check.json"
 
-RESTARTED=0
-if command -v systemctl >/dev/null 2>&1 \
-   && systemctl --user list-unit-files "$SERVICE.service" >/dev/null 2>&1; then
-  write_status "restarting" "Riavvio servizio $SERVICE."
-  RESTART_OUT="$(mktemp)"
-  if command -v timeout >/dev/null 2>&1; then
-    timeout --foreground 30 systemctl --user restart "$SERVICE.service" \
-      >"$RESTART_OUT" 2>&1
-  else
-    systemctl --user restart "$SERVICE.service" >"$RESTART_OUT" 2>&1
+# Niente avvio automatico, anche dopo un aggiornamento: servizio
+# disabilitato al boot, autostart Chromium rimossi, collegamenti sul
+# desktop ricreati col percorso attuale. Il servizio viene anche
+# ricreato se manca o punta a una cartella vecchia: senza, il riavvio
+# qui sotto falliva e la dashboard "non si collegava piu'".
+ensure_shortcut_only() {
+  local unit_dir="$HOME/.config/systemd/user"
+  local python_bin desktop_dir autostart_file
+  python_bin="$(command -v python3 || echo /usr/bin/python3)"
+  mkdir -p "$unit_dir" 2>/dev/null || true
+  cat > "$unit_dir/$SERVICE.service" <<EOF
+[Unit]
+Description=Dashboard Home (backend locale)
+After=network-online.target
+
+[Service]
+WorkingDirectory=$ROOT
+ExecStart=$python_bin $ROOT/app/server.py
+Restart=on-failure
+RestartSec=3
+KillMode=process
+
+[Install]
+WantedBy=default.target
+EOF
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    systemctl --user disable "$SERVICE.service" >/dev/null 2>&1 || true
   fi
-  RESTART_RC=$?
-  log_file "$RESTART_OUT"
-  rm -f "$RESTART_OUT"
-  if [ "$RESTART_RC" -ne 0 ]; then
-    fail "I file sono aggiornati, ma il riavvio del servizio $SERVICE non e' riuscito. Esci al desktop, tocca «Dashboard Home» per riaprirla; se non si apre, riavvia il Raspberry e controlla qui la versione."
+  rm -f "$HOME/.config/autostart/dashboard-home-kiosk.desktop"
+  for autostart_file in "$HOME/.config/labwc/autostart" \
+                        "$HOME/.config/lxsession/LXDE-pi/autostart" \
+                        "$HOME/.config/wayfire.ini"; do
+    if [ -f "$autostart_file" ]; then
+      grep -v -e "Dashboard-Home/scripts/kiosk.sh" \
+              -e "dashboard-home-kiosk" "$autostart_file" \
+              > "$autostart_file.tmp" 2>/dev/null || true
+      mv "$autostart_file.tmp" "$autostart_file" 2>/dev/null \
+        || rm -f "$autostart_file.tmp"
+    fi
+  done
+  desktop_dir="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+  [ -n "$desktop_dir" ] || desktop_dir="$HOME/Desktop"
+  mkdir -p "$desktop_dir" 2>/dev/null || return 0
+  cat > "$desktop_dir/Dashboard-Home.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Dashboard Home
+Comment=Apri la dashboard a tutto schermo
+Exec=/bin/bash $ROOT/scripts/kiosk.sh
+Icon=chromium-browser
+Terminal=false
+Categories=Utility;
+EOF
+  cat > "$desktop_dir/Aggiorna-Dashboard-Home.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Aggiorna Dashboard Home
+Comment=Scarica l'ultima versione da GitHub e riapri la dashboard
+Exec=/bin/bash $ROOT/scripts/update-desktop.sh
+Icon=system-software-update
+Terminal=false
+Categories=Utility;
+EOF
+  chmod +x "$desktop_dir/Dashboard-Home.desktop" \
+           "$desktop_dir/Aggiorna-Dashboard-Home.desktop" 2>/dev/null || true
+  if command -v gio >/dev/null 2>&1; then
+    gio set "$desktop_dir/Dashboard-Home.desktop" \
+      metadata::trusted true >/dev/null 2>&1 || true
+    gio set "$desktop_dir/Aggiorna-Dashboard-Home.desktop" \
+      metadata::trusted true >/dev/null 2>&1 || true
   fi
-  RESTARTED=1
-else
-  log "Servizio $SERVICE non trovato: salto il riavvio automatico."
-fi
+  log "Niente avvio automatico: servizio disabilitato al boot, autostart rimossi, collegamenti sul desktop ricreati."
+}
+ensure_shortcut_only
+
 
 health_ok() {
   if command -v curl >/dev/null 2>&1; then
@@ -194,6 +249,32 @@ raise SystemExit(0 if sys.argv[2].encode() in body else 1)
 PY
   fi
 }
+
+RESTARTED=0
+if command -v systemctl >/dev/null 2>&1 \
+   && systemctl --user list-unit-files "$SERVICE.service" >/dev/null 2>&1; then
+  write_status "restarting" "Riavvio servizio $SERVICE."
+  RESTART_OUT="$(mktemp)"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout --foreground 30 systemctl --user restart "$SERVICE.service" \
+      >"$RESTART_OUT" 2>&1
+  else
+    systemctl --user restart "$SERVICE.service" >"$RESTART_OUT" 2>&1
+  fi
+  RESTART_RC=$?
+  log_file "$RESTART_OUT"
+  rm -f "$RESTART_OUT"
+  if [ "$RESTART_RC" -ne 0 ]; then
+    fail "I file sono aggiornati, ma il riavvio del servizio $SERVICE non e' riuscito. Esci al desktop, tocca «Dashboard Home» per riaprirla; se non si apre, riavvia il Raspberry e controlla qui la versione."
+  fi
+  RESTARTED=1
+else
+  log "Servizio $SERVICE non riavviabile con systemctl: provo l'avvio diretto se non risponde."
+  if ! health_ok; then
+    (nohup python3 app/server.py >> "$DATA_DIR/backend.log" 2>&1 &) \
+      >/dev/null 2>&1 || true
+  fi
+fi
 
 write_status "waiting" "Aspetto che torni: controllo che la dashboard risponda di nuovo."
 WAITED=0

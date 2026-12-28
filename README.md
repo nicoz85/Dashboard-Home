@@ -54,8 +54,14 @@ desktop) restano accessibili anche in errore.
 - Backend Python 3, solo libreria standard, ascolta solo su 127.0.0.1:8767.
 - Frontend HTML/CSS/JavaScript senza framework, Chromium kiosk.
 - Configurazione e attività solo sul Raspberry, mai su GitHub.
-- Niente avvio automatico: si lancia dal collegamento **Dashboard Home**
-  sul desktop, così sullo stesso Raspberry si sceglie quale dashboard aprire.
+- Indicatore **Online/Offline** in alto a destra nella home, pallino
+  verde/rosso e scritta visibile, controllo vero ogni 30 secondi.
+- Niente avvio automatico: si lancia solo dal collegamento **Dashboard
+  Home** sul desktop, così sullo stesso Raspberry si sceglie quale
+  dashboard aprire. Installazione, aggiornamento e collegamento
+  disabilitano il servizio al boot e rimuovono gli autostart vecchi;
+  se il backend non risponde, il collegamento lo ripara e lo avvia
+  prima di aprire Chromium (mai pagina morta su 127.0.0.1:8767).
 
 ## Installazione
 

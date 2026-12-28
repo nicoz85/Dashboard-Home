@@ -1556,25 +1556,34 @@ for (const selector of ["#next-days", "#today-events", "#task-list", "#config-li
 }
 
 
-/* Puntino connessione verde/rosso in fondo alla barra pagine:
-   controllo vero backend ogni 30 secondi, piu' reazione immediata
-   agli eventi online/offline del browser. Nessuna scritta a schermo:
-   lo stato resta in title e aria-label. */
+/* Indicatore Online/Offline in alto a destra nella home, come la
+   dashboard lavoro: pallino verde/rosso piu' scritta visibile.
+   Controllo vero backend ogni 30 secondi, piu' reazione immediata
+   agli eventi online/offline del browser. Attesa limitata: se il
+   programma sul Raspberry non risponde, si legge Offline, non resta
+   bloccato su Connessione... */
 async function refreshNetStatus() {
   const el = $("#net-status");
   if (!el) return;
+  const label = $("#net-label");
   const set = (online) => {
     el.className = online ? "online" : "offline";
+    if (label) label.textContent = online ? "Online" : "Offline";
     el.title = online ? "Connessione internet attiva"
                       : "Connessione internet non attiva";
     el.setAttribute("aria-label", el.title);
   };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
   try {
-    const data = await (await fetch("/api/online", { cache: "no-store" })).json();
+    const res = await fetch("/api/online",
+      { cache: "no-store", signal: ctrl.signal });
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
     set(Boolean(data.online));
   } catch {
     set(false);
-  }
+  } finally { clearTimeout(timer); }
 }
 refreshNetStatus();
 setInterval(refreshNetStatus, 30000);

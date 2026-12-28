@@ -59,9 +59,11 @@ Servono:
 
     sudo apt install -y chromium-browser
 
-- Accesso automatico al desktop consigliato: la dashboard a tutto
-  schermo parte al login grafico. Se a ogni accensione il Pi si ferma
-  alla schermata di login, attivare l'accesso automatico con:
+- Accesso automatico al desktop consigliato, solo per arrivare al
+  desktop senza password: la dashboard NON parte da sola al login o
+  all'accensione, si apre dal collegamento Dashboard Home sul
+  desktop. Se a ogni accensione il Pi si ferma alla schermata di
+  login, attivare l'accesso automatico con:
 
     sudo raspi-config
 
@@ -197,11 +199,14 @@ INSTALLAZIONE
    - crea la configurazione locale config.json, senza sovrascriverla se
      esiste gia';
    - prepara la cartella dei dati locali;
-   - registra il servizio dashboard-home, che avvia il programma della
-     dashboard a ogni accensione e lo riavvia in caso di chiusura
-     imprevista;
-   - imposta l'avvio automatico di Chromium a tutto schermo al login
-     grafico;
+   - registra il servizio dashboard-home ma lo DISABILITA al boot:
+     niente avvio automatico all'accensione o al login, si parte
+     solo dal collegamento Dashboard Home sul desktop (il backend
+     parte in quel momento e si riavvia in caso di chiusura
+     imprevista mentre e' aperto);
+   - rimuove gli autostart vecchi di Chromium kiosk, se presenti;
+   - crea sul desktop i collegamenti Dashboard Home e Aggiorna
+     Dashboard Home;
    - se trova il controllo della retroilluminazione del pannello,
      chiede la password sudo per impostare i permessi dello standby
      serale (gruppo video). Se non riesce, lo standby usa comunque
@@ -217,12 +222,11 @@ INSTALLAZIONE
 
    Deve rispondere: {"ok": true}
 
-8. Riavviare il Raspberry Pi:
-
-    sudo reboot
-
-Dopo il riavvio e l'accesso al desktop, la dashboard compare a tutto
-schermo.
+8. Toccare il collegamento Dashboard Home sul desktop: la dashboard
+   si apre a tutto schermo. Al riavvio del Raspberry NON compare da
+   sola: si torna al desktop e si sceglie quale dashboard aprire.
+   In alto a destra nella home si legge Online (pallino verde) o
+   Offline (pallino rosso), con controllo vero ogni 30 secondi.
 
 
 EVITARE CHE LO SCHERMO SI SPENGA
@@ -349,6 +353,11 @@ ucciderlo a meta'. Il successo viene dichiarato solo dopo che la
 dashboard risponde di nuovo al controllo /api/health con la nuova
 versione in esecuzione.
 
+Ogni aggiornamento (dal touch o dal desktop) lascia la dashboard
+senza avvio automatico: servizio disabilitato al boot, autostart
+rimossi, collegamenti sul desktop ricreati. Si riapre sempre dal
+collegamento Dashboard Home.
+
 Alternative, se dalla dashboard non si riesce:
 
 - collegamento "Aggiorna Dashboard Home" sul desktop (solo touch):
@@ -431,10 +440,12 @@ Schermo ribaltato o touch specchiato:
 
 Schermo con desktop invece della dashboard:
 
+- e' normale dopo accensione o riavvio: niente avvio automatico,
+  toccare il collegamento Dashboard Home sul desktop;
 - controllare che Chromium sia installato;
 - controllare di aver fatto l'accesso al desktop (o attivare
-  l'accesso automatico, vedi requisiti minimi);
-- eseguire di nuovo:
+  l'accesso automatico al desktop, vedi requisiti minimi);
+- se il collegamento manca o non apre niente, eseguire di nuovo:
 
     cd
     cd Dashboard-Home
@@ -443,8 +454,17 @@ Schermo con desktop invece della dashboard:
   Lo script puo' essere ripetuto senza perdere configurazione e
   attivita'.
 
-Dashboard non raggiungibile o pagina bianca:
+Dashboard non si collega / non raggiungibile o pagina bianca:
 
+- toccare di nuovo il collegamento Dashboard Home: se il programma
+  non risponde, il collegamento ricrea e avvia il servizio (sempre
+  senza avvio automatico al boot) prima di aprire Chromium; se non
+  parte, mostra un messaggio con cosa toccare invece di una pagina
+  morta;
+- in alternativa toccare Aggiorna Dashboard Home sul desktop:
+  l'aggiornamento ricrea servizio e collegamenti, disabilita il
+  boot, rimuove gli autostart e riapre la dashboard solo dopo che
+  il controllo di salute risponde;
 - controllare lo stato del servizio:
 
     systemctl --user status dashboard-home

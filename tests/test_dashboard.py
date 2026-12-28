@@ -115,6 +115,25 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("credentials_path", json.dumps(public))
         self.assertEqual(public["timezone"], "Europe/Rome")
 
+    def test_old_partial_config_still_starts_on_8767(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({
+                "server": {"port": "8767"},
+                "timezone": "Fuso/Inesistente",
+                "display": "vecchio-formato",
+                "modules": {"cielo": 1},
+            }))
+            cfg = load_config(path)
+            self.assertEqual(cfg["server"],
+                             {"host": "127.0.0.1", "port": 8767})
+            self.assertEqual(cfg["timezone"], "Europe/Rome")
+            self.assertIsInstance(cfg["display"], dict)
+            self.assertTrue(cfg["modules"]["cielo"])
+            self.assertTrue(cfg["modules"]["stelle"])
+            public = public_config(cfg)
+            self.assertEqual(public["location_name"], "Como")
+
 
 class WeatherTests(unittest.TestCase):
     def test_parse_open_meteo_fixture(self):
@@ -352,28 +371,46 @@ class ConnectivityTest(unittest.TestCase):
         svc2 = ConnectivityService(probe=lambda: (_ for _ in ()).throw(OSError()))
         self.assertEqual(svc2.online(), {"online": False})
 
-    def test_dot_only_in_bottom_bar_no_label(self):
+    def test_online_offline_text_and_dot_top_right(self):
         root = Path(__file__).resolve().parent.parent
         html = (root / "static/index.html").read_text()
         css = (root / "static/style.css").read_text()
         js = (root / "static/app.js").read_text()
-        # Niente scritta Online/Offline/Connessione in alto a destra.
-        self.assertNotIn("net-label", html)
-        self.assertNotIn("Connessione…", html)
-        # Solo puntino, fuori dalla nav (Home la ricostruisce) ma
-        # ancorato in fondo a destra della barra pagine.
-        self.assertIn('id="net-status" class="checking" role="status"', html)
-        self.assertLess(html.index('id="net-status"'), html.index('id="nav"'))
-        self.assertIn("bottom: calc((var(--nav-h) - 12px) / 2)", css)
-        self.assertIn("#nav { padding-right: 38px; }", css)
-        self.assertIn("pointer-events: none", css)
-        self.assertIn("#net-status.online { background: #3f9e4d; }", css)
-        self.assertIn("#net-status.offline { background: #c0392b; }", css)
-        # Controllo vero invariato; stato in title/aria-label.
+        # Scritta visibile piu' pallino, in alto a destra nella home
+        # (meta-right), come la dashboard lavoro: non solo puntino
+        # in fondo alla barra pagine.
+        self.assertIn('class="meta-right"><span id="net-status"', html)
+        self.assertIn('id="net-label">Connessione…</span>', html)
+        self.assertIn('class="net-dot"', html)
+        self.assertEqual(html.count('id="net-status"'), 1)
+        self.assertLess(html.index('id="net-status"'),
+                        html.index('data-view="lago_aria"'))
+        self.assertIn("#net-status.online .net-dot { background: #3f9e4d; }", css)
+        self.assertIn("#net-status.offline .net-dot { background: #c0392b; }", css)
+        self.assertNotIn("bottom: calc((var(--nav-h) - 12px) / 2)", css)
+        self.assertNotIn("#nav { padding-right: 38px; }", css)
+        # Controllo vero, attesa limitata, testo aggiornato.
         self.assertIn('fetch("/api/online"', js)
+        self.assertIn('label.textContent = online ? "Online" : "Offline"', js)
+        self.assertIn("ctrl.abort(), 9000", js)
         self.assertIn("setInterval(refreshNetStatus, 30000)", js)
         self.assertIn('"Connessione internet attiva"', js)
-        self.assertIn('el.setAttribute("aria-label", el.title)', js)
+
+    def test_connectivity_fallback_probe(self):
+        from app import connectivity
+        calls = []
+        def fake_one(url, timeout):
+            calls.append(url)
+            if "open-meteo" in url:
+                raise OSError("giù")
+            return True
+        original = connectivity._probe_one
+        connectivity._probe_one = fake_one
+        try:
+            self.assertTrue(connectivity._probe())
+        finally:
+            connectivity._probe_one = original
+        self.assertEqual(len(calls), 2)
 
 
 class BackupAndPictureTests(unittest.TestCase):
@@ -892,8 +929,17 @@ class UpdateMaintenanceTests(unittest.TestCase):
             for label in ("Scarico da GitHub", "Riavvio servizio",
                           "Aspetto che torni", "Aggiornamento riuscito"):
                 self.assertIn(label, log)
-            self.assertIn("restart dashboard-home.service",
-                          Path(env["FAKE_CALLS"]).read_text())
+            calls = Path(env["FAKE_CALLS"]).read_text()
+            self.assertIn("restart dashboard-home.service", calls)
+            # Niente autostart anche dopo update: boot disabilitato,
+            # unit e collegamenti ricreati nella HOME di prova.
+            self.assertIn("disable dashboard-home.service", calls)
+            self.assertTrue((Path(tmp) / ".config/systemd/user"
+                             / "dashboard-home.service").exists())
+            self.assertTrue((Path(tmp) / "Desktop"
+                             / "Dashboard-Home.desktop").exists())
+            self.assertTrue((Path(tmp) / "Desktop"
+                             / "Aggiorna-Dashboard-Home.desktop").exists())
             # Servizio che non torna: errore chiaro, non attesa muta.
             env2 = {**env, "FAKE_HEALTH_RC": "1",
                     "DASHBOARD_UPDATE_HEALTH_TIMEOUT_SECONDS": "2"}
@@ -922,6 +968,89 @@ class UpdateMaintenanceTests(unittest.TestCase):
             self.assertIn("non ha risposto entro 60 secondi",
                           status["message"])
 
+
+
+class ShortcutOnlyLifecycleTests(unittest.TestCase):
+    """Niente autostart: install/update/kiosk, solo collegamento."""
+
+    def test_scripts_disable_boot_and_remove_autostart(self):
+        root = Path(__file__).resolve().parent.parent
+        for name in ("install.sh", "update.sh", "kiosk.sh"):
+            script = (root / "scripts" / name).read_text(encoding="utf-8")
+            self.assertIn("disable", script, name)
+            self.assertIn("dashboard-home-kiosk.desktop", script, name)
+            self.assertIn(".config/labwc/autostart", script, name)
+            self.assertNotIn("systemctl --user enable", script, name)
+        install = (root / "scripts/install.sh").read_text(encoding="utf-8")
+        self.assertNotIn("Riavvia il Pi per vedere la dashboard", install)
+        self.assertIn("tocca il collegamento Dashboard Home", install)
+        update = (root / "scripts/update.sh").read_text(encoding="utf-8")
+        self.assertIn("ensure_shortcut_only", update)
+        kiosk = (root / "scripts/kiosk.sh").read_text(encoding="utf-8")
+        # Mai Chromium su pagina morta: prima health, poi browser.
+        self.assertLess(kiosk.index("start_backend"),
+                        kiosk.index('exec "$BROWSER"'))
+        self.assertIn("data/backend.log", kiosk)
+        self.assertIn("Aggiorna Dashboard Home", kiosk)
+
+    def test_kiosk_repairs_missing_service_and_cleans_autostart(self):
+        import os
+        import shutil
+        import subprocess as sp
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            project = Path(tmp) / "Dashboard-Home"
+            (project / "scripts").mkdir(parents=True)
+            (project / "app").mkdir()
+            shutil.copy(root / "scripts/kiosk.sh",
+                        project / "scripts/kiosk.sh")
+            # Backend finto: health risponde solo dopo il "restart"
+            # del servizio ricreato (flag scritto dal systemctl finto).
+            fakebin = Path(tmp) / "bin"
+            fakebin.mkdir()
+            (fakebin / "systemctl").write_text(
+                "#!/bin/sh\n"
+                "echo \"$@\" >> \"$FAKE_CALLS\"\n"
+                "case \"$*\" in *restart*) touch \"$FAKE_UP\";; esac\n"
+                "exit 0\n")
+            (fakebin / "curl").write_text(
+                "#!/bin/sh\n[ -f \"$FAKE_UP\" ]\n")
+            (fakebin / "chromium-browser").write_text(
+                "#!/bin/sh\necho \"$@\" >> \"$FAKE_BROWSER\"\n")
+            for name in ("systemctl", "curl", "chromium-browser"):
+                (fakebin / name).chmod(0o755)
+            autostart = home / ".config/autostart"
+            autostart.mkdir(parents=True)
+            (autostart / "dashboard-home-kiosk.desktop").write_text("x")
+            labwc = home / ".config/labwc"
+            labwc.mkdir(parents=True)
+            (labwc / "autostart").write_text(
+                "bash /home/pi/Dashboard-Home/scripts/kiosk.sh &\n"
+                "altra-riga-da-tenere\n")
+            env = {**os.environ, "HOME": str(home),
+                   "PATH": f"{fakebin}:{os.environ['PATH']}",
+                   "FAKE_CALLS": str(Path(tmp) / "calls.txt"),
+                   "FAKE_UP": str(Path(tmp) / "up"),
+                   "FAKE_BROWSER": str(Path(tmp) / "browser.txt")}
+            result = sp.run(["bash", "scripts/kiosk.sh"], cwd=project,
+                            env=env, capture_output=True, text=True,
+                            timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = Path(env["FAKE_CALLS"]).read_text()
+            self.assertIn("disable dashboard-home.service", calls)
+            self.assertIn("restart dashboard-home.service", calls)
+            self.assertNotIn("enable", calls)
+            unit = (home / ".config/systemd/user"
+                    / "dashboard-home.service").read_text()
+            self.assertIn(str(project), unit)
+            self.assertFalse(
+                (autostart / "dashboard-home-kiosk.desktop").exists())
+            labwc_text = (labwc / "autostart").read_text()
+            self.assertNotIn("kiosk.sh", labwc_text)
+            self.assertIn("altra-riga-da-tenere", labwc_text)
+            self.assertIn("--app=http://127.0.0.1:8767",
+                          Path(env["FAKE_BROWSER"]).read_text())
 
 class StellePageTests(unittest.TestCase):
     """Pagina Stelle: mappa circolare sopra Como, sempre scura."""
@@ -1128,5 +1257,5 @@ class DashboardErrorNoticeTests(unittest.TestCase):
         # buildPages (ora gira anche all'avvio a vuoto).
         self.assertIn('$("#maintenance-check").dataset.bound', js)
         # Cache: versione nuova per CSS e JS.
-        self.assertIn("style.css?v=20261228-puntino", html)
-        self.assertIn("app.js?v=20261228-puntino", html)
+        self.assertIn("style.css?v=20261228-online-alto-destra", html)
+        self.assertIn("app.js?v=20261228-online-alto-destra", html)

@@ -90,13 +90,47 @@ def deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
+def _normalize_config(config: dict) -> dict:
+    """Config vecchia o parziale: sezioni e valori essenziali sani.
+
+    Una config di una versione precedente (chiavi mancanti, tipi
+    cambiati, porta come testo) non deve impedire al backend di
+    partire sulla 8767: senza backend la dashboard "non si collega".
+    Le chiavi sconosciute restano, i valori validi non si toccano.
+    """
+    for section in ("server", "refresh", "display", "modules",
+                    "webcams", "display_sleep", "google"):
+        if not isinstance(config.get(section), dict):
+            config[section] = copy.deepcopy(DEFAULT_CONFIG[section])
+    server = config["server"]
+    if not isinstance(server.get("host"), str) or not server["host"]:
+        server["host"] = "127.0.0.1"
+    try:
+        port = int(server.get("port", 8767))
+    except (TypeError, ValueError):
+        port = 8767
+    server["port"] = port if 1 <= port <= 65535 else 8767
+    for key in ("location_name", "language"):
+        if not isinstance(config.get(key), str) or not config[key]:
+            config[key] = DEFAULT_CONFIG[key]
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(str(config.get("timezone") or ""))
+    except Exception:
+        config["timezone"] = "Europe/Rome"
+    for section in ("modules", "webcams"):
+        for name, value in list(config[section].items()):
+            config[section][name] = bool(value)
+    return config
+
+
 def load_config(path: str | Path | None = None) -> dict:
     """Carica config.json se presente; altrimenti usa i default sicuri."""
     config_path = Path(path).expanduser() if path else PROJECT_ROOT / "config.json"
     if not config_path.exists():
         cfg = copy.deepcopy(DEFAULT_CONFIG)
         cfg["_migrations"] = {"attivita_off_2026": True}
-        return cfg
+        return _normalize_config(cfg)
     with config_path.open(encoding="utf-8") as handle:
         user_config = json.load(handle)
     if not isinstance(user_config, dict):
@@ -107,20 +141,21 @@ def load_config(path: str | Path | None = None) -> dict:
     # se Nico la riattiva da Config.
     migrations = merged.setdefault("_migrations", {})
     if not migrations.get("attivita_off_2026"):
-        merged.setdefault("modules", {})["attivita"] = False
+        if isinstance(merged.get("modules"), dict):
+            merged["modules"]["attivita"] = False
         migrations["attivita_off_2026"] = True
-    return merged
+    return _normalize_config(merged)
 
 
 def public_config(config: dict) -> dict:
     """Solo i valori che servono al frontend; mai percorsi di credenziali."""
     return {
-        "location_name": config["location_name"],
-        "timezone": config["timezone"],
-        "language": config["language"],
-        "demo_mode": bool(config["demo_mode"]),
-        "refresh": config["refresh"],
-        "display": config["display"],
+        "location_name": config.get("location_name", "Como"),
+        "timezone": config.get("timezone", "Europe/Rome"),
+        "language": config.get("language", "it-IT"),
+        "demo_mode": bool(config.get("demo_mode")),
+        "refresh": config.get("refresh", {}),
+        "display": config.get("display", {}),
         "modules": config.get("modules", {}),
         "webcams": config.get("webcams", {}),
         "display_sleep": config.get("display_sleep", {}),

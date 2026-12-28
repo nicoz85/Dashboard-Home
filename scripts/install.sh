@@ -45,20 +45,38 @@ KillMode=process
 WantedBy=default.target
 EOF
 
-systemctl --user daemon-reload
+# Disabilitato al boot, avviato solo ora e in futuro dal collegamento
+# sul desktop. Se l'avvio ora fallisce, l'installazione continua lo
+# stesso: i collegamenti devono esistere per poter riprovare dal touch
+# (kiosk.sh ripara il servizio da solo).
+systemctl --user daemon-reload >/dev/null 2>&1 || true
 systemctl --user disable dashboard-home.service >/dev/null 2>&1 || true
-systemctl --user start dashboard-home.service
-echo "Servizio dashboard-home avviato ora, senza avvio automatico, su http://127.0.0.1:8767"
+systemctl --user restart dashboard-home.service >/dev/null 2>&1 || true
+for _ in $(seq 1 15); do
+  if curl -fs --max-time 2 http://127.0.0.1:8767/api/health >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+if curl -fs --max-time 2 http://127.0.0.1:8767/api/health >/dev/null 2>&1; then
+  echo "Servizio dashboard-home avviato ora, senza avvio automatico, su http://127.0.0.1:8767"
+else
+  echo "Attenzione: il servizio non risponde ancora su http://127.0.0.1:8767/api/health"
+  echo "I collegamenti sul desktop vengono creati lo stesso: tocca Dashboard Home per riprovare."
+fi
 
 
 # 3) Niente avvio automatico: si lancia dal collegamento sul desktop,
 # cosi' sullo stesso Raspberry si puo' scegliere quale dashboard aprire.
 chmod +x scripts/*.sh
 rm -f "$HOME/.config/autostart/dashboard-home-kiosk.desktop"
-if [ -f "$HOME/.config/labwc/autostart" ]; then
-  grep -v "Dashboard-Home/scripts/kiosk.sh" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" || true
-  mv "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
-fi
+for autostart_file in "$HOME/.config/labwc/autostart" \
+                      "$HOME/.config/lxsession/LXDE-pi/autostart" \
+                      "$HOME/.config/wayfire.ini"; do
+  if [ -f "$autostart_file" ]; then
+    grep -v -e "Dashboard-Home/scripts/kiosk.sh" \
+            -e "dashboard-home-kiosk" "$autostart_file" > "$autostart_file.tmp" || true
+    mv "$autostart_file.tmp" "$autostart_file"
+  fi
+done
 
 # 3b) Collegamento sul desktop per lanciare la dashboard dal touch,
 # senza terminale (utile dopo essere usciti dal kiosk con i tre puntini).
@@ -111,7 +129,8 @@ fi
 
 echo
 echo "Installazione completata."
-echo "- Riavvia il Pi per vedere la dashboard a tutto schermo, oppure lancia ora:"
+echo "- Niente avvio automatico: tocca il collegamento Dashboard Home sul desktop."
+echo "  Da terminale, in alternativa:"
 echo "    bash $PROJECT_DIR/scripts/kiosk.sh"
 echo "- Per aggiornare in futuro basta:"
 echo "    bash $PROJECT_DIR/scripts/update.sh"

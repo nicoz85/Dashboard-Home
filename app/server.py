@@ -81,7 +81,7 @@ class Dashboard:
         # Se l'account Google ha già il suo calendario festività, si
         # disattivano con display.show_italian_holidays: false.
         if self.config.get("display", {}).get("show_italian_holidays", True):
-            today = datetime.now(ZoneInfo(self.config["timezone"])).date()
+            today = datetime.now(ZoneInfo(self.config.get("timezone") or "Europe/Rome")).date()
             # Finestra di tre mesi: abbastanza per vedere la prossima
             # festività senza riempire l'agenda di un anno intero.
             events = events + italian_holidays(
@@ -107,7 +107,7 @@ class Dashboard:
         events = sorted(events, key=lambda e: (str(e.get("start", "")),
                                                e.get("title", "")))
         return {"source": source, "events": events, "calendars": calendars,
-                "days": group_events_by_day(events, self.config["timezone"])}
+                "days": group_events_by_day(events, self.config.get("timezone") or "Europe/Rome")}
 
     def version(self) -> str:
         """Versione installata: commit Git corto e data, es. '0494ff1 · 2026-12-25'."""
@@ -302,7 +302,7 @@ class Dashboard:
 
 
     def state(self) -> dict:
-        tz = ZoneInfo(self.config["timezone"])
+        tz = ZoneInfo(self.config.get("timezone") or "Europe/Rome")
         return {
             "now": datetime.now(tz).isoformat(),
             "config": public_config(self.config),
@@ -357,6 +357,18 @@ def make_handler(dashboard: Dashboard):
 
         # --- GET -------------------------------------------------------------
         def do_GET(self):
+            try:
+                return self._do_get()
+            except Exception:
+                # Mai connessione caduta senza risposta: il frontend
+                # deve poter mostrare l'avviso e riprovare.
+                try:
+                    return self.send_json(
+                        {"error": "Dashboard non risponde"}, 500)
+                except Exception:
+                    return None
+
+        def _do_get(self):
             path = urlparse(self.path).path
             if path == "/api/health":
                 return self.send_json({"ok": True})
@@ -559,8 +571,12 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    host = args.host or config["server"]["host"]
-    port = args.port or int(config["server"]["port"])
+    server_cfg = config.get("server") or {}
+    host = args.host or server_cfg.get("host") or "127.0.0.1"
+    try:
+        port = args.port or int(server_cfg.get("port", 8767))
+    except (TypeError, ValueError):
+        port = 8767
     dashboard = Dashboard(
         config,
         config_path=Path(args.config).expanduser() if args.config else None)
