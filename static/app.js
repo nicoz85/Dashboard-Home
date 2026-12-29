@@ -15,14 +15,12 @@ let webcamPaused = false;
 let webcamTimer = null;
 let webcamRender = null;
 let pictureActive = false;
-/* Avviso generale "Dashboard non risponde": solo se anche il
-   controllo salute /api/health fallisce. Una fonte dati lenta o
-   una pagina che non si disegna non dichiarano morta la dashboard:
-   dati precedenti restano a schermo e si riprova ogni 15 secondi. */
+/* Nessun avviso a tutto schermo: se /api/state fallisce, le pagine
+   restano quelle che sono (dati precedenti o Caricamento) e si
+   riprova in silenzio ogni 15 secondi; il giro normale resta ogni
+   5 minuti. Lo stato della connessione lo dice il pallino
+   Online/Offline in alto a destra nella home. */
 const DASHBOARD_RETRY_SECONDS = 15;
-let hasLoadedState = false;
-let dashboardError = false;
-let dashboardErrorDismissed = initialHash === "#config";
 let dashboardRetryTimer = null;
 let loadStateInFlight = false;
 function webcamSeconds() {
@@ -397,7 +395,7 @@ let autoSlideTimer = null;
 function autoSlideBlocked() {
   const configPage = HASHES.indexOf("#config");
   if (page === configPage) return true;
-  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#backup-confirm", "#dashboard-error"]) {
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#backup-confirm"]) {
     const el = $(sel);
     if (el && !el.hidden) return true;
   }
@@ -801,85 +799,13 @@ function renderTasks(tasks) {
 }
 
 /* ---------------- Dati ---------------- */
-function setDashboardRetryBusy(busy) {
-  for (const sel of ["#dashboard-error-retry",
-                     "#dashboard-error-banner-retry"]) {
-    const btn = $(sel);
-    if (!btn) continue;
-    btn.disabled = busy;
-    btn.textContent = busy ? "Riprovo…" : "Riprova ora";
-  }
-}
-function scheduleDashboardRetry() {
-  clearTimeout(dashboardRetryTimer);
-  dashboardRetryTimer = setTimeout(
-    () => { loadState(); }, DASHBOARD_RETRY_SECONDS * 1000);
-}
-function showDashboardError() {
-  dashboardError = true;
-  const screen = $("#dashboard-error");
-  const banner = $("#dashboard-error-banner");
-  if (!hasLoadedState && !dashboardErrorDismissed) {
-    screen.hidden = false; banner.hidden = true;
-  } else {
-    // Dati precedenti (o Config aperta dall'utente): banner discreto,
-    // le pagine sotto restano leggibili e toccabili.
-    screen.hidden = true; banner.hidden = false;
-  }
-  document.body.classList.toggle(
-    "dashboard-banner-visible", !banner.hidden);
-  scheduleDashboardRetry();
-}
-function clearDashboardError() {
-  dashboardError = false;
-  dashboardErrorDismissed = false;
-  clearTimeout(dashboardRetryTimer);
-  $("#dashboard-error").hidden = true;
-  $("#dashboard-error-banner").hidden = true;
-  document.body.classList.remove("dashboard-banner-visible");
-}
-function dismissDashboardErrorScreen() {
-  if (!dashboardError || hasLoadedState) return;
-  dashboardErrorDismissed = true;
-  $("#dashboard-error").hidden = true;
-  $("#dashboard-error-banner").hidden = false;
-  document.body.classList.add("dashboard-banner-visible");
-}
-$("#dashboard-error-retry").addEventListener("click", () => loadState());
-$("#dashboard-error-banner-retry").addEventListener(
-  "click", () => loadState());
-$("#dashboard-error-config").addEventListener("click", () => {
-  dismissDashboardErrorScreen();
-  const idx = HASHES.indexOf("#config");
-  if (idx >= 0) goTo(idx);
-  // Config non deve restare bloccata da /api/state: le impostazioni
-  // si ricaricano per conto loro.
-  loadSettings();
-});
-$("#dashboard-error-maintenance").addEventListener("click", () => {
-  const maint = $("#maintenance-open");
-  if (maint) maint.click();
-  else $("#maintenance").hidden = false;
-});
-
-async function dashboardHealthOk() {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 2500);
-  try {
-    const res = await fetch("/api/health",
-      { cache: "no-store", signal: ctrl.signal });
-    return res.ok;
-  } catch { return false; }
-  finally { clearTimeout(timer); }
-}
 function safeRender(fn) {
-  // Una pagina rotta non deve accendere il banner generale.
+  // Una pagina rotta non deve fermare le altre.
   try { fn(); } catch { /* le altre pagine restano vive */ }
 }
 async function loadState() {
   if (loadStateInFlight) return false;
   loadStateInFlight = true;
-  if (dashboardError) setDashboardRetryBusy(true);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -888,9 +814,7 @@ async function loadState() {
     if (!response.ok) throw new Error(response.status);
     const state = await response.json();
     config = state.config;
-    // Backend ha risposto: banner via subito, prima dei disegni.
-    hasLoadedState = true;
-    clearDashboardError();
+    clearTimeout(dashboardRetryTimer);
     safeRender(() => { setFormatters(config.timezone); lastMinute = ""; tickClock(); });
     safeRender(() => { $("#home-place").textContent = config.location_name + " · casa"; });
     safeRender(() => renderWeather(state.weather));
@@ -910,18 +834,13 @@ async function loadState() {
     safeRender(checkPictureMode);
     return true;
   } catch {
-    // Dati lenti/rotti ma programma vivo: niente banner falso.
-    if (hasLoadedState && await dashboardHealthOk()) {
-      clearDashboardError();
-      scheduleDashboardRetry();
-    } else {
-      showDashboardError();
-    }
+    // Niente avviso sopra le pagine: dati precedenti restano a
+    // schermo e si riprova in silenzio tra 15 secondi.
+    scheduleDashboardRetry();
     return false;
   } finally {
     clearTimeout(timer);
     loadStateInFlight = false;
-    setDashboardRetryBusy(false);
   }
 }
 /* Navigazione e tre puntini esistono da subito, anche se la prima
@@ -1260,7 +1179,8 @@ function renderConfig() {
     if (settingsLoadFailed) {
       list.innerHTML =
         '<p class="empty">Config non raggiungibile ora: il programma ' +
-        'sul Raspberry non risponde. Riprovo tra poco, oppure tocca ' +
+        'sul Raspberry non risponde. Riprova tra qualche istante, ' +
+        'oppure tocca ' +
         'Riprova ora.</p>' +
         '<button type="button" id="config-retry-settings" ' +
         'class="config-retry-btn">Riprova ora</button>';
