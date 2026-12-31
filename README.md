@@ -38,7 +38,10 @@ Pagine, si cambia con swipe o toccando la navigazione in basso:
 Niente popup da ufficio, niente traffico, niente scansioni di rete:
 solo fonti ufficiali gratuite senza chiavi (Open-Meteo, ARPA Lombardia,
 Valtline Webcam), ognuna dichiarata con orario di aggiornamento.
-Attenuazione dalle 22:30, standby 23:30–07:00 con risveglio al tocco.
+Attenuazione dalle 22:30, standby 23:30–07:00 con risveglio al tocco
+o automatico alle 07:00. Anche lo standby di fine Modalità quadro si
+chiude da solo all'ora di fine standby, pure se lo standby serale è
+disattivato.
 
 Grafica e-ink: grigio carta opaco, mai bianco luminoso, nero di notte.
 

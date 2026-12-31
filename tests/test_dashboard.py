@@ -1258,4 +1258,44 @@ class DashboardErrorNoticeTests(unittest.TestCase):
         self.assertIn('$("#maintenance-check").dataset.bound', js)
         # Cache: versione nuova per CSS e JS.
         self.assertIn("style.css?v=20261229-senza-avviso", html)
-        self.assertIn("app.js?v=20261229-senza-avviso", html)
+        self.assertIn("app.js?v=20261231-standby-navigazione", html)
+
+
+class NavigationAndStandbyRegressionTests(unittest.TestCase):
+    """31/12/2026: menu morto e standby rimasto tutto il giorno.
+
+    Due chiamate a funzioni inesistenti: goTo() invocava la vecchia
+    dismissDashboardErrorScreen (menu e swipe morti, tre puntini
+    vivi) e inSleepWindow() invocava minutesNow(), mai definita
+    (controllo standby in errore ogni 20 secondi, niente risveglio
+    automatico al mattino).
+    """
+
+    def _js(self):
+        root = Path(__file__).resolve().parent.parent
+        return (root / "static/app.js").read_text(encoding="utf-8")
+
+    def test_no_calls_to_removed_or_undefined_functions(self):
+        js = self._js()
+        self.assertNotIn("dismissDashboardErrorScreen", js)
+        # minutesNow esiste davvero, non e' solo chiamata.
+        self.assertIn("function minutesNow(now = new Date())", js)
+        self.assertIn("const current = minutesNow(now);", js)
+
+    def test_standby_always_has_an_automatic_exit(self):
+        js = self._js()
+        # Niente uscita anticipata che lascia lo standby appeso
+        # quando l'interruttore serale e' spento.
+        self.assertNotIn(
+            "if (!config?.display_sleep?.enabled) return;", js)
+        self.assertIn('enterSleep("picture")', js)
+        self.assertIn('enterSleep("schedule")', js)
+        self.assertIn("function nextSleepEnd(from = new Date())", js)
+        self.assertIn("now.getTime() >= sleepWakeAt", js)
+        self.assertIn("!config?.display_sleep?.enabled", js)
+
+    def test_display_commands_are_confirmed_and_retried(self):
+        js = self._js()
+        self.assertIn("data?.hardware !== false", js)
+        self.assertIn("[0, 1000, 2000, 4000, 8000]", js)
+        self.assertIn("ctrl.abort(), 5000", js)

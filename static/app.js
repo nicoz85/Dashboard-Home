@@ -325,7 +325,6 @@ try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
-  if (fromUser) dismissDashboardErrorScreen();
   const target = Math.min(Math.max(0, HASHES.length - 1), Math.max(0, next));
   if (target !== page) webcamPaused = false;
   page = target;
@@ -879,10 +878,19 @@ goTo(page, { fromUser: false });
 
 /* Standby casa: dalle 23:30 schermo nero e retroilluminazione al minimo,
    tocco per riaccendere; se e' ancora fascia serale, dopo qualche
-   minuto torna in standby da solo. */
+   minuto torna in standby da solo. Anche lo standby di fine Modalita
+   quadro si chiude da solo all'ora di fine standby (07:00 di default),
+   pure se l'interruttore dello standby serale e' spento: una schermata
+   nera rimasta tutto il giorno e' un guasto, non un'impostazione. */
 let sleeping = false;
+let sleepReason = null;      // "schedule" oppure "picture"
+let sleepWakeAt = 0;         // risveglio automatico dello standby quadro
+let pendingSleepReason = null;
 let wakeUntil = 0;
 
+function minutesNow(now = new Date()) {
+  return now.getHours() * 60 + now.getMinutes();
+}
 function inSleepWindow(now = new Date()) {
   const cfg = config?.display_sleep;
   if (!cfg?.enabled) return false;
@@ -892,42 +900,87 @@ function inSleepWindow(now = new Date()) {
   return start <= end ? current >= start && current < end
                       : current >= start || current < end;
 }
-
-async function displayAction(action) {
-  try {
-    await fetch("/api/display", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-  } catch { /* anteprima PC: resta la schermata nera software */ }
+function nextSleepEnd(from = new Date()) {
+  const cfg = config?.display_sleep ?? {};
+  const end = minutesOf(cfg.end ?? "07:00");
+  const wake = new Date(from);
+  wake.setHours(Math.floor(end / 60), end % 60, 0, 0);
+  if (wake <= from) wake.setDate(wake.getDate() + 1);
+  return wake.getTime();
 }
 
-function enterSleep() {
+async function displayAction(action) {
+  // Il comando alla retroilluminazione va confermato: se il backend
+  // non risponde o dichiara di non esserci riuscito, riprovo con
+  // attese crescenti invece di lasciare il pannello nero convinto
+  // di essere sveglio (o luminoso convinto di dormire).
+  for (const waitMs of [0, 1000, 2000, 4000, 8000]) {
+    if (waitMs) await sleepMs(waitMs);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      const res = await fetch("/api/display", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }), signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.hardware !== false) return true;
+    } catch { /* riprovo: anteprima PC o backend momentaneamente giu' */ }
+    finally { clearTimeout(timer); }
+  }
+  return false;
+}
+
+function enterSleep(reason = "schedule", wakeAt = 0) {
   if (sleeping) return;
   sleeping = true;
+  sleepReason = reason;
+  sleepWakeAt = reason === "picture" ? (wakeAt || nextSleepEnd()) : 0;
+  pendingSleepReason = null;
   $("#sleep-clock").textContent = timeFmt.format(new Date());
   $("#sleep-overlay").hidden = false;
   displayAction("sleep");
 }
-function exitSleep() {
+function exitSleep({ manual = false } = {}) {
   if (!sleeping) return;
+  // Tocco durante lo standby di fine quadro: sveglia temporanea,
+  // poi si torna a dormire fino all'ora di risveglio.
+  pendingSleepReason = manual && sleepReason === "picture"
+    && Date.now() < sleepWakeAt ? "picture" : null;
+  if (!pendingSleepReason) sleepWakeAt = 0;
   sleeping = false;
+  sleepReason = null;
   $("#sleep-overlay").hidden = true;
   displayAction("wake");
 }
 $("#sleep-overlay").addEventListener("pointerdown", () => {
   const cfg = config?.display_sleep ?? {};
   wakeUntil = Date.now() + (cfg.resleep_minutes ?? 5) * 60 * 1000;
-  exitSleep();
+  exitSleep({ manual: true });
 });
 
 function checkSleep(now = new Date()) {
-  if (!config?.display_sleep?.enabled) return;
-  if (inSleepWindow(now)) {
-    if (!sleeping && Date.now() > wakeUntil) enterSleep();
-    if (sleeping) $("#sleep-clock").textContent = timeFmt.format(now);
-  } else if (sleeping) {
-    exitSleep();
+  if (sleeping) {
+    $("#sleep-clock").textContent = timeFmt.format(now);
+    if (sleepReason === "picture") {
+      if (now.getTime() >= sleepWakeAt) exitSleep();
+    } else if (!config?.display_sleep?.enabled || !inSleepWindow(now)) {
+      exitSleep();
+    }
+    return;
+  }
+  if (pendingSleepReason === "picture") {
+    if (now.getTime() >= sleepWakeAt) {
+      pendingSleepReason = null;
+      sleepWakeAt = 0;
+    } else if (Date.now() > wakeUntil) {
+      enterSleep("picture", sleepWakeAt);
+      return;
+    }
+  }
+  if (config?.display_sleep?.enabled && inSleepWindow(now)
+      && Date.now() > wakeUntil) {
+    enterSleep("schedule");
   }
 }
 
@@ -962,12 +1015,13 @@ function checkPictureMode(now = new Date()) {
     pictureActive = false;
     setBrightness(config?.display?.brightness_percent ?? 100);
     scheduleAutoSlide();
-    // Fine orario quadro: standby, risveglio a tocco.
+    // Fine orario quadro: standby, risveglio a tocco oppure da solo
+    // all'ora di fine standby, anche con standby serale disattivato.
     const stamp = now.toDateString();
     if (cfg?.enabled && pictureEndedFor !== stamp && !sleeping) {
       pictureEndedFor = stamp;
       wakeUntil = 0;
-      enterSleep();
+      enterSleep("picture");
     }
   }
 }

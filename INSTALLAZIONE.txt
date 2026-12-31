@@ -297,7 +297,8 @@ il pulsante torna attivo (in quel caso riavvia il Raspberry).
 Sera: attenuazione dalle 22:30, standby 23:30-07:00 con schermata
 nera e retroilluminazione al minimo dove possibile. Toccando si
 riaccende alla luminosita' scelta; se e' ancora notte, dopo qualche
-minuto torna in standby. Orari modificabili in Config.
+minuto torna in standby. Alle 07:00 si riaccende da sola. Orari
+modificabili in Config.
 
 Niente avvio automatico: si lancia dal collegamento Dashboard Home
 sul desktop, cosi' sullo stesso Raspberry si sceglie quale dashboard
@@ -659,4 +660,6 @@ In Config, sezione "Modalita quadro serale" (disabilitata di default):
 attivala e imposta ora di inizio, ora di fine e luminosita con i tasti
 + e -. Nell'orario scelto le pagine e le webcam girano lente a
 luminosita bassa; a fine orario la dashboard va in standby e si
-riaccende toccandola. Per disabilitarla, spegni l'interruttore.
+riaccende toccandola oppure da sola all'ora di fine standby
+(07:00 di default), anche se lo standby serale e' disattivato.
+Per disabilitarla, spegni l'interruttore.
